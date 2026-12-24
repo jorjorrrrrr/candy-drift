@@ -8,12 +8,12 @@ const polar = (deg: number, r: number, y: number): V3 => [r * Math.cos(rad(deg))
 
 /** Control points of the main road, in driving order. */
 export const MAIN_POINTS: V3[] = [
-  [-92, 5, 192], [-40, 5, 194], [20, 5, 194], [78, 5, 190],            // start straight
-  [128, 5.4, 170], [158, 6.5, 128],                                     // long right-hander, first drift
+  [-92, 5, 192], [-40, 5, 194], [20, 5, 194], [78, 5, 190],            // the shore road
+  [128, 5.4, 170], [158, 6.5, 128],                                     // long left-hander
   [150, 8.5, 82], [170, 11, 38],                                        // esses along the shore
-  [176, 13.5, -14], [146, 16, -62], [134, 18.5, -112],                  // up onto the first cake
-  [84, 21, -146], [22, 23.5, -138],
-  [-30, 25.5, -152], [-88, 27.5, -140], [-124, 30, -96], [-118, 32.5, -40], // round the back
+  [176, 13.5, -14], [146, 17, -62], [136, 20.5, -110],                  // up onto the first cake
+  [92, 23.5, -143], [36, 24, -149], [-24, 24, -149],                    // THE START, straight at the sun
+  [-80, 25.5, -140], [-124, 29, -98], [-122, 32.5, -42],                // first corner: a long left, made for drifting
   [-134, 34.5, 6], [-112, 37, 58], [-62, 39.5, 92], [-6, 42, 98],
   [46, 44.5, 88], [80, 47.5, 48], [82, 50.5, 0], [56, 54, -42],          // second layer
   [10, 57, -62], [-44, 58.5, -58],                                      // the summit, facing the sunset
@@ -116,16 +116,18 @@ export const plank = new Road([
 export interface Pad { s: number; lat: number; len: number; half: number }
 export const PADS: Pad[] = [
   { s: near(158, 128, 6.5) + 16, lat: 5.4, len: 11, half: 1.9 },   // outside of the first corner's exit
-  { s: near(-124, -96, 30) + 4, lat: 5.6, len: 11, half: 1.8 },    // hugging the outer edge round the back
+  { s: near(-124, -98, 29) + 2, lat: 5.6, len: 11, half: 1.8 },    // hugging the outer edge round the back
   { s: near(-214, -20, 44) + 6, lat: -5.6, len: 11, half: 1.8 },   // on the bridge, right at the edge
 ];
-export const JAR_ROWS = [near(150, 82, 8.5) - 6, near(22, -138, 23.5), near(-6, 98, 42), near(-172, -66, 51) - 4];
+export const JAR_ROWS = [near(-40, 194, 5), near(176, -14, 13.5), near(-134, 6, 34.5) + 6, near(56, -42, 54) + 10];
+/** Towards the sunset (and, later, the moon). It never moves. */
+export const SUN: V3 = [-0.93, 0.36, -0.06];
 export const JARS_PER_ROW = 8;
 export const jarLat = (i: number) => -6.4 + (12.8 / 7) * i;
 /** A jam ramp across the whole road: everybody flies. */
 export const RAMP = { s: near(-108, -72, 57) + 8, len: 9, rise: 1.9 };
 /** Grid places: two by two behind the line. */
-export const START_S = near(-6, 194, 5);
+export const START_S = near(14, -149, 24);
 export const gridSlot = (i: number) => ({ s: main.wrap(START_S - 7 - Math.floor(i / 2) * 6.2 - (i % 2) * 3.1), lat: i % 2 ? 3.1 : -3.1 });
 /** Distance round the lap, counted from the finish line. */
 export const fromLine = (s: number) => main.wrap(s - START_S);

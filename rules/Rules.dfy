@@ -184,6 +184,12 @@ module Rules {
     ensures c.item != SWAP ==> r == c
   { if c.item == SWAP then c.(item := NONE) else c }
 
+  // the one who swapped: safe for 2 s and 1.2 s of boost, shield untouched
+  function SwapDone(c: Car, ch: N): (r: Car)
+    requires Valid(c, ch)
+    ensures Valid(r, ch) && r.shield == c.shield && r.item == c.item && r.immune >= 120 && r.boost >= SWAP_TICKS
+  { GiveBoost(c, ch, SWAP_TICKS).(immune := Max(c.immune, 120)) }
+
   // R6: near the end every swap candy turns into a dash
   function CalmDown(c: Car, ch: N): (r: Car)
     requires Valid(c, ch)

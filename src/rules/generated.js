@@ -1,5 +1,5 @@
 // GENERATED from rules/Rules.dfy by `npm run rules` - do not edit.
-// finished with 78 verified, 0 errors
+// finished with 79 verified, 0 errors
 /* eslint-disable */
 import BigNumber from 'bignumber.js';
 const __proc = { argv: [], exitCode: 0, stdout: { write() {} } };
@@ -1473,6 +1473,11 @@ let Rules = (function() {
       } else {
         return c;
       }
+    };
+    static SwapDone(c, ch) {
+      let _0_dt__update__tmp_h0 = Rules.__default.GiveBoost(c, ch, Rules.__default.SWAP__TICKS);
+      let _1_dt__update_himmune_h0 = Rules.__default.Max((c).dtor_immune, 120);
+      return Rules.Car.create_Car((_0_dt__update__tmp_h0).dtor_shield, (_0_dt__update__tmp_h0).dtor_item, (_0_dt__update__tmp_h0).dtor_boost, (_0_dt__update__tmp_h0).dtor_drift, (_0_dt__update__tmp_h0).dtor_cloud, (_0_dt__update__tmp_h0).dtor_spin, _1_dt__update_himmune_h0);
     };
     static CalmDown(c, ch) {
       if (((c).dtor_item) === (Rules.__default.SWAP)) {
