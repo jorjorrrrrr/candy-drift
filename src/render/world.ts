@@ -5,6 +5,7 @@ import { rampLift } from '../sim/kin';
 import { rng } from '../sim/race';
 import { Build, CAKE, GUMMY, SHINY, SUGAR, SYRUP, mixHex, tinted, type Mat } from './geo';
 import { SKY, candy, env } from './candy';
+import { outline } from './candy-outline';
 
 const CORE: [number, number] = [-18, 14], CORE_R = 44, CORE_TOP = 68;
 const from = (s: number) => main.wrap(s + START_S);
@@ -110,7 +111,7 @@ export class World {
     // the two cut faces where the spiral begins and ends
     for (const [s, drop, sign] of [[from(LAND_IN), 9, -1], [from(LEAP), 30, 1]] as const) {
       const f = main.frame(s), x0 = f.x + f.rx * 9.2, z0 = f.z + f.rz * 9.2, dx = CORE[0] - x0, dz = CORE[1] - z0, d = Math.hypot(dx, dz), n = [f.tx * sign, 0, f.tz * sign], N = 24, pos: number[] = [], nor: number[] = [], col: number[] = [], mat: number[] = [], idx: number[] = [];
-      for (let i = 0; i <= N; i++) for (let j = 0; j <= 4; j++) { const t = i / N, near = i < 6 ? i / 6 : 1, base = i < 6 ? 0 : (i - 6) / (N - 6); const lx = 9.2 - near * 17.7, px = f.x + f.rx * lx, pz = f.z + f.rz * lx, qx = CORE[0] - px, qz = CORE[1] - pz, q = Math.hypot(qx, qz), w = Math.max(6, q - CORE_R + 4) * base; pos.push(px + (qx / q) * w, f.y - 0.2 + Math.sin(base * Math.PI) * 1.6 * (i < 6 ? 0 : 1) + base * 2 - (drop * j) / 4, pz + (qz / q) * w); nor.push(...n); col.push(t * d, 0, (drop * j) / 4); mat.push(...CAKE, 0); if (i < N && j < 4) { const k = i * 5 + j; idx.push(k, k + 1, k + 5, k + 1, k + 6, k + 5); } }
+      for (let i = 0; i <= N; i++) for (let j = 0; j <= 4; j++) { const t = i / N, near = i < 6 ? i / 6 : 1, base = i < 6 ? 0 : (i - 6) / (N - 6); const lx = 9.2 - near * 17.7, px = f.x + f.rx * lx, pz = f.z + f.rz * lx, qx = CORE[0] - px, qz = CORE[1] - pz, q = Math.hypot(qx, qz), w = Math.max(6, q - CORE_R + 4) * base; pos.push(px + (qx / q) * w, f.y - 0.2 + Math.sin(base * Math.PI) * 1.6 * (i < 6 ? 0 : 1) + base * 2 - (drop * j) / 4, pz + (qz / q) * w); nor.push(...n); col.push(t * d, 0, (drop * j) / 4); mat.push(CAKE[0], CAKE[1], CAKE[2], 0); if (i < N && j < 4) { const k = i * 5 + j; idx.push(k, k + 1, k + 5, k + 1, k + 6, k + 5); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('mat', new THREE.Float32BufferAttribute(mat, 4)); g.setIndex(idx); this.stat.add(new THREE.Mesh(g, wall));
     }
     { // the top layer
@@ -266,8 +267,4 @@ export class World {
     this.sea.position.set(cam.position.x, 0, cam.position.z);
     if (force || this.tick++ % 6 === 0) { for (const c of this.crowds) c.show(cam, far); this.kerbs[0].forEach((m, i) => { const b = m.geometry.boundingSphere!, near = cam.position.distanceTo(b.center) - b.radius + 18 < 26 * far; m.visible = near; this.kerbs[1][i].visible = !near; }); }
   }
-}
-/** A deep grape outline so useful things stand out against any sky. */
-export function outline(w = 0.06, bob = false, color = '#2b1547') {
-  return new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { ...env, uC: { value: new THREE.Color(color) }, uW: { value: w } } as never, vertexShader: `uniform float uBend,uTime,uW;void main(){vec3 q=position+normal*uW;\n#ifdef USE_INSTANCING\nvec4 p=modelMatrix*instanceMatrix*vec4(q,1.);${bob ? 'float ph=instanceMatrix[3].x*.7+instanceMatrix[3].z*.9;p.y+=sin(uTime*3.2+ph)*.16;' : ''}\n#else\nvec4 p=modelMatrix*vec4(q,1.);\n#endif\nvec2 d=p.xz-cameraPosition.xz;float z=dot(d,d);p.y-=uBend*z/(1.+z*4e-6);gl_Position=projectionMatrix*viewMatrix*p;}`, fragmentShader: `uniform vec3 uC;void main(){gl_FragColor=vec4(pow(uC,vec3(1./2.2)),1.);}` });
 }

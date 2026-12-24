@@ -50,7 +50,7 @@ const DRIVERS: ((b: B, x: B) => void)[] = [
     for (let i = 0; i <= N; i++) { const t = i / N, p = c.getPoint(t), u = t * (prof.length - 1), k = Math.min(prof.length - 2, Math.floor(u)), w = u - k, r = prof[k][3] * (1 - w) + prof[k + 1][3] * w; for (let j = 0; j <= S; j++) { const a = (j / S) * 6.283; pos.push(p.x + Math.cos(a) * r, p.y, p.z + Math.sin(a) * r); if (i < N && j < S) { const q = i * (S + 1) + j; idx.push(q, q + S + 1, q + 1, q + 1, q + S + 1, q + S + 2); } } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); b.add(g, (_x, y) => mixHex('#ff5a1f', '#e00f2f', y / 1.0), [1, 0.9, 0.3]);
     b.torus('#3aa655', SUGAR, 0.5, 0.12, { p: [0, 0.06, 0], r: [Math.PI / 2, 0, 0] }, 8, 18); eyes(b, 0.86, 0.56, 0.23, 0.16, { angry: true }); b.box('#fff', SUGAR, [0.3, 0.1, 0.06], 0.03, { p: [0, 0.58, 0.68] }, 1); hands(b, '#ff3b30');
-    for (const [px, s, col] of [[0, 1, '#ff7a1a'], [0, 0.62, '#ffd84d']] as const) x.lathe(col, [0, 1, 3.5], [[0, 0.95], [0.1, 0.62], [0.27, 0.28], [0.22, 0.04], [0, 0]], { p: [px, 1.72 + (1 - s) * 0.05, -0.3 + (1 - s) * 0.25], s }, 12);
+    for (const [px, s, col] of [[0, 1, '#ff7a1a'], [0, 0.62, '#ffd84d']] as const) x.lathe(col, [0, 1, 1.1], [[0, 0.95], [0.1, 0.62], [0.27, 0.28], [0.22, 0.04], [0, 0]], { p: [px, 1.72 + (1 - s) * 0.05, -0.3 + (1 - s) * 0.25], s }, 12);
   },
   (b) => { // 棉墩: a very calm, very big marshmallow
     b.box((_x, y) => mixHex('#ffc2dc', '#fffaf6', y * 1.1 + 0.6), [0.12, 0.9, 0.12], [1.85, 1.5, 1.6], 0.52, { p: [0, 0.76, -0.05] }, 5); eyes(b, 0.92, 0.7, 0.34, 0.15, { lid: '#fff0f4', sleepy: true }); cheeks(b, 0.72, 0.74, 0.56, '#ff9dbb'); b.box(INK, CAKE, [0.2, 0.045, 0.05], 0.02, { p: [0, 0.68, 0.76] }, 1); hands(b, '#fff3f3', SUGAR);
@@ -97,7 +97,7 @@ export interface Pose { slip: number; steer: number; y: number; speed: number; d
 /** One car with its driver. Feed it a pose every frame. */
 export class KartView {
   root = new THREE.Group(); tilt = new THREE.Group(); private seat = new THREE.Group(); private car: THREE.Mesh; private body: THREE.Mesh; private extra: THREE.Mesh | null = null; private lo = 0;
-  readonly tint = { uTint: { value: new THREE.Vector3(1, 1, 1) }, uGlow: { value: new THREE.Vector4(1, 0.8, 0.3, 0) }, uJig: { value: new THREE.Vector4(0, 0, 0, 0) } }; private still = { uTint: this.tint.uTint, uGlow: this.tint.uGlow, uJig: { value: new THREE.Vector4(0, 0, 0, 0) } };
+  readonly tint = { uTint: { value: new THREE.Vector3(1, 1, 1) }, uGlow: { value: new THREE.Vector4(1, 0.8, 0.3, 0) }, uJig: { value: new THREE.Vector4(0, 0, 0, 0) }, uFade: { value: 1 } }; private still = { uFade: this.tint.uFade, uTint: this.tint.uTint, uGlow: this.tint.uGlow, uJig: { value: new THREE.Vector4(0, 0, 0, 0) } };
   private sx = 0; private vx = 0; private sz = 0; private vz = 0; private sq = 0; private vq = 0; private lean = 0; private roll = 0; private turn = 0; hit = 0; cheer = 0; private t = Math.random() * 9; wheels: THREE.Matrix4[] = [0, 1, 2, 3].map(() => new THREE.Matrix4()); private spinA = 0; private flick = 1; private melt = 0;
   constructor(public ch: number) {
     const p = parts(ch, 0), m = candy(['TINT', 'BOTH'], this.still), d = candy(['TINT', 'BOTH'], this.tint); this.car = new THREE.Mesh(p.car, m); this.body = new THREE.Mesh(p.body, d); if (p.extra) this.extra = new THREE.Mesh(p.extra, d);
@@ -108,12 +108,12 @@ export class KartView {
   update(p: Pose, dt: number) {
     this.t += dt; const t = this.t, soft = [1.9, 0.7, 0.7, 1.35, 0.6, 1.1, 0.8, 0.35][this.ch], stiff = this.ch === 3 ? 60 : this.ch === 0 ? 150 : 210, damp = this.ch === 3 ? 4.5 : this.ch === 0 ? 5 : 11;
     const f = (a: number, v: number, goal: number) => { v += ((goal - a) * stiff - v * damp) * dt; return [a + v * dt, v]; };
-    [this.sx, this.vx] = f(this.sx, this.vx, (-p.slip * 0.42 - p.steer * 0.12 * Math.min(1, p.speed / 12)) * soft * 0.42); [this.sz, this.vz] = f(this.sz, this.vz, (p.boost ? -0.17 : 0) * soft); [this.sq, this.vq] = f(this.sq, this.vq, 0);
+    [this.sx, this.vx] = f(this.sx, this.vx, (p.slip * 0.42 + p.steer * 0.12 * Math.min(1, p.speed / 12)) * soft * 0.42); [this.sz, this.vz] = f(this.sz, this.vz, (p.boost ? -0.17 : 0) * soft); [this.sq, this.vq] = f(this.sq, this.vq, 0);
     const wob = Math.sin(t * 9) * 0.012 * soft * Math.min(1, p.speed / 10); this.tint.uJig.value.set(this.sx + wob, this.sz, Math.max(-0.45, Math.min(0.4, this.sq + Math.sin(t * 2.6) * 0.012)), this.hit > 0 ? 0.03 * this.hit : 0);
     this.lean += (p.steer * 0.1 + p.slip * 0.13 - this.lean) * Math.min(1, dt * 9); this.roll += ((p.drift ? -p.drift * 0.07 : 0) - this.roll) * Math.min(1, dt * 10);
     this.hit = Math.max(0, this.hit - dt * 1.1); this.cheer = Math.max(0, this.cheer - dt * 0.8);
     this.tilt.rotation.set(p.pitch + (p.boost ? -0.05 : 0), 0, this.roll + this.lean * -0.35 + Math.sin(t * 31) * 0.004 * Math.min(1, p.speed / 25)); this.tilt.position.y = p.dip * -0.1 + Math.abs(Math.sin(t * 17)) * 0.012 * Math.min(1, p.speed / 20);
-    this.seat.rotation.set(p.boost ? -0.16 : 0, 0, this.lean * -0.55); this.seat.position.y = 0.66 + (this.cheer > 0 ? Math.abs(Math.sin(this.cheer * 11)) * 0.28 : 0) + p.happy * Math.abs(Math.sin(t * 6)) * 0.35; this.seat.rotation.y = p.happy ? Math.sin(t * 3) * 0.4 : 0; this.seat.rotation.x += p.sad * 0.3;
+    this.seat.rotation.set(p.boost ? -0.16 : 0, 0, this.lean * 0.7); this.seat.position.y = 0.66 + (this.cheer > 0 ? Math.abs(Math.sin(this.cheer * 11)) * 0.28 : 0) + p.happy * Math.abs(Math.sin(t * 6)) * 0.35; this.seat.rotation.y = p.happy ? Math.sin(t * 3) * 0.4 : 0; this.seat.rotation.x += p.sad * 0.3;
     const e = this.extra; if (e) {
       e.position.set(0, 0, 0); e.rotation.set(0, 0, 0); e.scale.setScalar(1);
       if (this.ch === 0) { e.position.x = this.sx * 0.35; e.rotation.z = -this.sx * 0.35; }
@@ -124,7 +124,7 @@ export class KartView {
       else if (this.ch === 7) { e.position.set(0, 1.55, -0.42); e.rotation.x = -Math.min(1, p.speed / 34) * 0.85 + Math.sin(t * 13) * 0.07; e.translateY(-1.55); e.translateZ(0.42); }
     }
     this.turn -= p.speed * dt * 2.1; this.root.updateMatrixWorld(true); const o = new THREE.Object3D(), w = this.ch === 3 ? 1.02 : this.ch === 6 ? 0.86 : 0.92;
-    [[-w, 0.94], [w, 0.94], [-w, -0.92], [w, -0.92]].forEach(([x, z], i) => { o.position.set(x, i < 2 ? 0.42 : 0.47, z); o.rotation.set(0, 0, 0); if (i < 2) o.rotation.y = -(p.steer * 0.42 - p.slip * 0.55); o.rotateX(-this.turn); o.scale.setScalar(i < 2 ? 0.92 : 1.05); o.updateMatrix(); this.wheels[i].multiplyMatrices(this.root.matrixWorld, o.matrix); });
+    [[-w, 0.94], [w, 0.94], [-w, -0.92], [w, -0.92]].forEach(([x, z], i) => { o.position.set(x, i < 2 ? 0.42 : 0.47, z); o.rotation.set(0, 0, 0); if (i < 2) o.rotation.y = -(p.steer * 0.42 - p.slip * 0.55); o.rotateX(-this.turn); o.scale.setScalar(i < 2 ? 0.92 : 1.05); o.updateMatrix(); this.wheels[i].multiplyMatrices(this.root.matrixWorld, o.matrix); if (this.tint.uFade.value < 0.35) this.wheels[i].makeScale(0, 0, 0); });
   }
   dispose() { (this.car.material as THREE.Material).dispose(); (this.body.material as THREE.Material).dispose(); }
 }

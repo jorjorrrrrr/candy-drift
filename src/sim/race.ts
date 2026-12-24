@@ -33,16 +33,16 @@ export interface Car {
 }
 export const rng = (seed: number) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-export interface Setup { chars: number[]; grid: number[]; ctrl: Ctrl[]; seed: number; gentle?: boolean; guest?: boolean; me: number }
+export interface Setup { chars: number[]; grid: number[]; ctrl: Ctrl[]; seed: number; gentle?: boolean; guest?: boolean; me: number; alone?: boolean }
 
 export class Race {
   now = START; cars: Car[]; things: Thing[] = []; events: Ev[] = [];
   /** when each jar comes back */ jars = new Int32Array(JAR_ROWS.length * JARS_PER_ROW).fill(-100000);
   order: number[]; over = false; first = -1; late = false; private nextId = 1; private rnd: () => number;
-  private hitBy = new Map<number, Set<number>>(); readonly guest: boolean; readonly me: number; private gentle: boolean;
+  private hitBy = new Map<number, Set<number>>(); readonly guest: boolean; readonly me: number; private gentle: boolean; readonly alone: boolean;
   private lastWatch: number[] = [];
   constructor(o: Setup) {
-    this.rnd = rng(o.seed); this.guest = !!o.guest; this.me = o.me; this.gentle = !!o.gentle;
+    this.rnd = rng(o.seed); this.guest = !!o.guest; this.me = o.me; this.gentle = !!o.gentle; this.alone = !!o.alone;
     this.cars = o.chars.map((ch, i) => {
       const slot = gridSlot(o.grid.indexOf(i));
       return { ch, ctrl: o.ctrl[i], human: o.ctrl[i] !== 'ai', k: newKin(slot.s, slot.lat), r: R.fresh(), p: R.prog(0, 0, 0), brain: newBrain(i, this.rnd), input: { steer: 0, gas: false, drift: false }, place: o.grid.indexOf(i) + 1, finish: -1, lapStart: 0, prevS: slot.s, gasSince: 1e9, started: false, useAt: -1, swap: null, tally: newTally(), level: 2, auto: false, slip: false };
@@ -70,7 +70,8 @@ export class Race {
     const lead = this.order[0];
     for (let i = 0; i < 8; i++) {
       const c = this.cars[i];
-      if (this.guest && i !== this.me) continue;
+      if (this.guest && i !== this.me) { this.coast(c); continue; }
+      if (this.alone && i !== this.me) continue;
       c.prevS = c.k.s; const prevPath = c.k.path;
       if (c.ctrl === 'net') { this.coast(c); }
       else {
@@ -80,7 +81,7 @@ export class Race {
           if (!go) c.input.drift = false;
         }
         // the start boost: press gas between "1" and just after "go"
-        if (c.input.gas) { if (c.gasSince === 1e9) c.gasSince = now; } else c.gasSince = 1e9;
+        const rev = c.input.rev ?? c.input.gas; if (rev) { if (c.gasSince === 1e9) c.gasSince = now; } else c.gasSince = 1e9;
         if (!c.started && go && c.gasSince <= 12) { c.started = true; if (c.gasSince >= -60) { c.r = R.giveBoost(c.r, c.ch, R.START_TICKS); this.emit({ t: 'start', i }); } }
         if (now > 12) c.started = true;
         const gap = Math.max(0, this.gap(lead, i));
@@ -98,7 +99,7 @@ export class Race {
       if (!this.guest) this.progress(c, i);
       else if (i === this.me) this.progress(c, i, true);
     }
-    if (go) this.bumps();
+    if (go && !this.alone) this.bumps();
     if (!this.guest && go) { this.jarsAndThings(); this.swaps(); this.places(); this.useItems(); }
   }
 
@@ -273,7 +274,7 @@ export class Race {
   }
   private useItems() {
     for (let i = 0; i < 8; i++) {
-      const c = this.cars[i]; if ((c.ctrl !== 'ai' && !c.auto) || c.finish >= 0 || !c.r.dtor_item || this.now < c.useAt) continue;
+      if (this.alone) break; const c = this.cars[i]; if ((c.ctrl !== 'ai' && !c.auto) || c.finish >= 0 || !c.r.dtor_item || this.now < c.useAt) continue;
       const it = c.r.dtor_item, behind = this.order[c.place], near = behind !== undefined && this.gap(i, behind) < 60;
       let fwd = true;
       if (it === R.BUBBLE) fwd = c.place > 2 || !near; else if (it === R.CLOUD) fwd = c.place > 1 && this.rnd() < 0.75; else if (it === R.GRAINS && c.place === 1 && near) fwd = false; else if (it === R.SWAP) fwd = this.swapPick(i) >= 0 && this.rnd() < 0.7;
@@ -287,16 +288,47 @@ export class Race {
   /** Everything a guest needs to draw this moment. */
   snapshot(): Float32Array<ArrayBuffer> {
     const a = new Float32Array(3 + 8 * Race.PER); a[0] = this.now; a[1] = this.first; a[2] = this.late ? 1 : 0;
-    this.cars.forEach((c, i) => { const k = c.k, b = 3 + i * Race.PER; a.set([k.path, k.s, k.lat, k.h, k.v, k.y, k.slip, k.steer, k.drift, k.rescue, ...R.packCar(c.r), c.p.dtor_lap, c.p.dtor_cp, c.p.dtor_pos, c.finish, c.place], b); });
-    return a;
+    this.cars.forEach((c, i) => a.set([...kinOut(c.k), ...R.packCar(c.r), c.p.dtor_lap, c.p.dtor_cp, c.p.dtor_pos, c.finish, c.place], 3 + i * Race.PER)); return a;
   }
   /** What a guest tells the host about its own car. */
-  mine(): Float32Array<ArrayBuffer> { const c = this.cars[this.me], k = c.k; return new Float32Array([this.now, k.path, k.s, k.lat, k.h, k.v, k.y, k.slip, k.steer, k.drift, k.rescue, c.r.dtor_boost, c.r.dtor_drift, k.vy]); }
+  mine(epoch: number): Float32Array<ArrayBuffer> { const c = this.cars[this.me]; return new Float32Array([this.now, epoch, ...kinOut(c.k), c.r.dtor_boost, c.r.dtor_drift]); }
   /** The host believes a guest about where its own car is, nothing else. */
   hear(i: number, a: Float32Array) {
-    const c = this.cars[i], k = c.k; if (a.length < 14 || c.ctrl !== 'net' || !a.every(Number.isFinite)) return;
-    k.path = a[1] ? 1 : 0; const road = k.path ? plank : main; k.s = road.wrap(a[2]); k.lat = Math.max(-HALF, Math.min(HALF, a[3])); k.h = a[4]; k.v = Math.max(0, Math.min(TOP * 1.45, a[5])); k.y = Math.max(0, a[6]); k.slip = a[7]; k.steer = a[8]; k.drift = Math.sign(a[9]) as -1 | 0 | 1; k.rescue = Math.max(0, Math.min(90, a[10])); k.vy = 0;
-    const p = R.packCar(c.r); p[2] = Math.max(0, Math.min(R.boostCap(c.ch), Math.round(a[11]))); p[3] = Math.max(0, Math.min(20000, Math.round(a[12]))); c.r = R.makeCar(p);
+    const c = this.cars[i]; if (a.length < 14 || c.ctrl !== 'net' || !a.every(Number.isFinite)) return; this.steer(c, a, 2, this.now - a[0]);
+    const p = R.packCar(c.r); if (c.r.dtor_spin === 0) { p[2] = Math.max(0, Math.min(R.boostCap(c.ch), Math.round(a[12]))); p[3] = Math.max(0, Math.min(20000, Math.round(a[13]))); c.r = R.makeCar(p); }
   }
+  /** Ease a copied car towards what its driver last said, allowing for the trip. */
+  private steer(c: Car, a: Float32Array, o: number, lag: number) {
+    const k = c.k, n = kinIn(a, o), road = n.path ? plank : main; lag = Math.max(0, Math.min(24, lag)); if (!n.rescue) n.s = road.wrap(n.s + n.v * Math.cos(n.h) * DT * lag);
+    if (n.path === k.path && !n.rescue && !k.rescue) { let d = n.s - k.s; if (!k.path) { if (d > L / 2) d -= L; if (d < -L / 2) d += L; } if (Math.abs(d) < 9) { n.s = road.wrap(k.s + d * 0.3); n.lat = k.lat + (n.lat - k.lat) * 0.4; n.h = k.h + (n.h - k.h) * 0.5; n.y = k.y + (n.y - k.y) * 0.6; } } c.k = n;
+  }
+  /** Guest: take in the host's picture. */
+  apply(a: Float32Array) {
+    if (a.length !== 3 + 8 * Race.PER) return; const lag = this.now - a[0]; if (Math.abs(lag - 3) > 40) this.now = a[0] + 3; else if (lag < 1) this.now++; else if (lag > 7) this.now--; this.first = a[1]; this.late = a[2] > 0; const keys: number[] = [];
+    for (let i = 0; i < 8; i++) { const c = this.cars[i], b = 3 + i * Race.PER, r = Array.from(a.subarray(b + 10, b + 17)); if (i === this.me && c.finish < 0) { const m = R.packCar(c.r); r[2] = m[2]; r[3] = m[3]; } else { this.steer(c, a, b, lag); c.p = R.prog(a[b + 17], a[b + 18], a[b + 19]); } c.r = R.makeCar(r); if (a[b + 20] >= 0) c.finish = a[b + 20]; c.place = a[b + 21]; keys[c.place - 1] = i; }
+    if (keys.length === 8 && !keys.includes(undefined as never)) this.order = keys;
+  }
+  /** Extra facts that travel with an event so a guest can act on it at once. */
+  extra(e: Ev): number[] | undefined { if (e.t === 'hit' && e.kind === R.SWAP && !e.broke) return [...[e.i, e.by].flatMap((i) => { const c = this.cars[i]; return [...kinOut(c.k), c.p.dtor_lap, c.p.dtor_cp, c.p.dtor_pos]; })]; }
+  /** Guest: the host says this happened. Returns false when we already knew. */
+  told(e: Ev, x?: number[]): boolean {
+    const me = this.me;
+    switch (e.t) {
+      case 'jar': this.jars[e.row * JARS_PER_ROW + e.jar] = this.now + 60; if (e.i === me) this.cars[me].r = R.pickUp(this.cars[me].r, this.cars[me].ch, e.item); break;
+      case 'drop': this.things.push({ ...e.o }); break; case 'gone': this.things = this.things.filter((o) => o.id !== e.id); break;
+      case 'use': if (e.i === me && e.what === 13) this.cars[me].r = R.giveBoost(this.cars[me].r, this.cars[me].ch, R.DASH_TICKS); break;
+      case 'swap': this.cars[e.i].swap = { at: e.at, when: this.now + 60 }; break; case 'swapoff': this.cars[e.i].swap = null; break;
+      case 'hit': { const c = this.cars[e.i]; this.cars[e.by] && (this.cars[e.by].swap = null); if (e.kind === R.SWAP && x && !e.broke) { [e.i, e.by].forEach((i, n) => { const q = this.cars[i], o = n * 13; q.k = kinIn(x, o); q.p = R.prog(x[o + 10], x[o + 11], x[o + 12]); }); if (e.by === me) this.cars[me].r = R.swapDone(this.cars[me].r, this.cars[me].ch); break; } if (e.broke) break; if (e.kind !== R.CLOUD) c.slip = e.kind === R.GRAINS; if (e.i === me) { c.r = R.attack(R.calmHit(c.r, c.ch), c.ch, e.kind).car; if (e.kind === R.BUBBLE) { c.k.vy = 9; c.k.y = Math.max(c.k.y, 0.05); } if (e.kind !== R.CLOUD) c.k.drift = 0; } break; }
+      case 'finish': this.cars[e.i].finish = e.at; this.cars[e.i].place = e.place; if (this.first < 0) this.first = e.at; break; case 'lap': if (e.i === me) return false; break; case 'calm': this.late = true; break; case 'over': this.over = true; break;
+      case 'boost': case 'pad': case 'start': case 'wall': case 'land': case 'jump': case 'fell': case 'reset': if (e.i === me) return false; break; case 'bump': if (e.i === me || e.j === me) return false; break; case 'go': return false;
+    }
+    return true;
+  }
+  /** Hand a car over with everything it had. */
+  handOver(i: number): number[] { const c = this.cars[i]; return [...kinOut(c.k), ...R.packCar(c.r), c.p.dtor_lap, c.p.dtor_cp, c.p.dtor_pos]; }
+  takeOver(x: number[]) { const c = this.cars[this.me]; c.k = kinIn(x, 0); c.r = R.makeCar(x.slice(10, 17)); c.p = R.prog(x[17], x[18], x[19]); }
 }
-export { PLANK_A };
+const kinOut = (k: Kin) => [k.path, k.s, k.lat, k.h, k.v, k.y, k.slip, k.steer, k.drift, k.rescue];
+function kinIn(a: ArrayLike<number>, o: number): Kin {
+  const k = newKin(0, 0); k.path = a[o] ? 1 : 0; const road = k.path ? plank : main; k.s = road.wrap(a[o + 1]); k.lat = Math.max(-HALF, Math.min(HALF, a[o + 2])); k.h = Math.max(-4, Math.min(4, a[o + 3])); k.v = Math.max(0, Math.min(TOP * 1.45, a[o + 4])); k.y = Math.max(0, Math.min(40, a[o + 5])); k.slip = Math.max(-2, Math.min(2, a[o + 6])); k.steer = Math.max(-1, Math.min(1, a[o + 7])); k.drift = Math.sign(a[o + 8]) as -1 | 0 | 1; k.rescue = Math.max(0, Math.min(90, a[o + 9])); return k;
+}

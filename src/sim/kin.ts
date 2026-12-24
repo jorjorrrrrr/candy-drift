@@ -6,7 +6,8 @@ import { main, plank, L, HALF, PLANK_HALF, PLANK_A, PLANK_B, PLANK_SIDE, RAMP, t
 export const DT = 1 / 60;
 export const TOP = 40;
 
-export interface Input { steer: number; gas: boolean; drift: boolean }
+/** rev: the start-boost press when the gas is automatic. */
+export interface Input { steer: number; gas: boolean; drift: boolean; rev?: boolean }
 export interface Stats { top: number; accel: number; turn: number; weight: number; boost: number }
 /** 0 pudding, 1 macaron, 2 chili candy, 3 marshmallow, 4 donut, 5 ice cream, 6 popping candy, 7 chocolate */
 export const STATS: Stats[] = [
@@ -59,7 +60,7 @@ export function step(k: Kin, inp: Input, m: Mods, st: Stats): Moved {
 
   // ---- drift: press, hop, slide the way you are steering
   if (inp.drift) k.pressed++; else k.pressed = 0;
-  if (inp.drift && !k.drift && !m.spin && k.v > 13 && k.y <= 0.05 && Math.abs(k.steer) > 0.12 && k.pressed >= 5) { k.drift = k.steer > 0 ? 1 : -1; k.hop = 1; }
+  if (inp.drift && !k.drift && !m.spin && k.v > 13 && k.y <= 0.05 && Math.abs(k.steer) > 0.12 && k.pressed >= 7) { k.drift = k.steer > 0 ? 1 : -1; k.hop = 1; }
   if ((!inp.drift || m.spin || k.v < 9) && k.drift) k.drift = 0;
   k.hop = Math.max(0, k.hop - 0.085);
 

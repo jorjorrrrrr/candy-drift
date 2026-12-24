@@ -190,6 +190,12 @@ module Rules {
     ensures Valid(r, ch) && r.shield == c.shield && r.item == c.item && r.immune >= 120 && r.boost >= SWAP_TICKS
   { GiveBoost(c, ch, SWAP_TICKS).(immune := Max(c.immune, 120)) }
 
+  // a guest's copy of a car the host has already ruled "hit": bare, so the hit lands the same way
+  function CalmHit(c: Car, ch: N): (r: Car)
+    requires Valid(c, ch)
+    ensures Valid(r, ch) && r.immune == 0 && r.shield == 0 && r.item == c.item
+  { c.(immune := 0, shield := 0) }
+
   // R6: near the end every swap candy turns into a dash
   function CalmDown(c: Car, ch: N): (r: Car)
     requires Valid(c, ch)

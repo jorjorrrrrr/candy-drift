@@ -85,7 +85,7 @@ varying vec3 vC,vN,vW,vL;varying vec4 vM,vS;uniform sampler2D uShadow;uniform fl
 varying vec2 vR;
 #endif
 #ifdef TINT
-uniform vec3 uTint;uniform vec4 uGlow;
+uniform vec3 uTint;uniform vec4 uGlow;uniform float uFade;
 #endif
 ${SKY}
 float lit(){
@@ -100,6 +100,9 @@ float lit(){
  #endif
 }
 void main(){
+ #ifdef TINT
+ if(uFade<.99){vec2 g=mod(floor(gl_FragCoord.xy),4.);float th=fract(g.x*.5+g.y*.25+mod(g.x*g.y,3.)*.19);if(th>=uFade)discard;}
+ #endif
  vec3 N=normalize(vN),E=normalize(cameraPosition-vW);if(!gl_FrontFacing)N=-N;
  vec3 base=vC;float gloss=vM.x,thin=vM.y,glow=vM.z;float dist=length(cameraPosition-vW);
  #ifdef PAINT
@@ -159,7 +162,7 @@ void main(){
  #endif
  vec3 vd=-E;float fo=1.-exp(-pow(dist*uFog,1.35));vec3 fc=skyBase(normalize(vec3(vd.x,max(vd.y,.0)+.03,vd.z)));
  c=mix(c,fc,clamp(fo,0.,1.));
- if(uMurk>0.){float m=smoothstep(7.,24.,dist)*uMurk;float pu=noise(gl_FragCoord.xy*.006+uTime*.25)*.5+noise(gl_FragCoord.xy*.017-uTime*.2)*.3;c=mix(c,mix(vec3(1.,.62,.78),vec3(1.,.86,.93),pu)*(1.-.45*uNight),m*.96);}
+ if(uMurk>0.){float m=smoothstep(7.,24.,dist)*uMurk;float pu=noise(gl_FragCoord.xy*.006+uTime*.25)*.5+noise(gl_FragCoord.xy*.017-uTime*.2)*.3;c=mix(c,mix(mix(vec3(1.,.62,.78),vec3(1.,.86,.93),pu),mix(vec3(.42,.12,.5),vec3(.72,.3,.72),pu),uNight),m*.96);}
  gl_FragColor=vec4(tone(c),1.);
 }`;
 const ROAD = /* glsl */ `

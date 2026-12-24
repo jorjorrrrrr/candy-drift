@@ -33,6 +33,7 @@ export const useItem = (c: CarRules, ch: number, forward: boolean, hasTarget: bo
 };
 export const spendSwap = (c: CarRules, ch: number): CarRules => R.SpendSwap(c, ch);
 export const swapDone = (c: CarRules, ch: number): CarRules => R.SwapDone(c, ch);
+export const calmHit = (c: CarRules, ch: number): CarRules => R.CalmHit(c, ch);
 export const pickUp = (c: CarRules, ch: number, item: number): CarRules => R.PickUp(c, ch, item);
 export const calmDown = (c: CarRules, ch: number): CarRules => R.CalmDown(c, ch);
 export const chance = (rank: number, late: boolean, item: number): number => R.Chance(rank, late, item);
