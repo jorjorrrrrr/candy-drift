@@ -1,0 +1,31 @@
+{
+  "name": "candy-drift",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Candy Drift 糖霜漂漂 - a dessert kart racer for the browser",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:test": "vite build --mode test --outDir dist-test",
+    "preview": "vite preview",
+    "rules": "node rules/build.mjs",
+    "test": "vitest run",
+    "test:web": "playwright test"
+  },
+  "dependencies": {
+    "bignumber.js": "^11.1.5",
+    "peerjs": "^1.5.5",
+    "three": "^0.185.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.185.4",
+    "fast-check": "^4.11.1",
+    "peer": "^1.0.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
