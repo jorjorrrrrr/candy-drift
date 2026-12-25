@@ -4,8 +4,8 @@ const calm = { reducedMotion: 'reduce' as const };
 export default defineConfig({
   testDir: 'tests/web', timeout: 420_000, workers: 1, retries: 0, reporter: [['list']], use: { baseURL: 'http://localhost:5198/', contextOptions: calm },
   projects: [
-    { name: 'iphone', testIgnore: /friends|look/, use: { ...devices['iPhone 15 landscape'], defaultBrowserType: 'webkit', contextOptions: calm } },
-    { name: 'android', testIgnore: /friends|look/, use: { ...devices['Pixel 7 landscape'], launchOptions: chrome, contextOptions: calm } },
+    { name: 'iphone', testIgnore: /friends|look|keys/, use: { ...devices['iPhone 15 landscape'], defaultBrowserType: 'webkit', contextOptions: calm } },
+    { name: 'android', testIgnore: /friends|look|keys/, use: { ...devices['Pixel 7 landscape'], launchOptions: chrome, contextOptions: calm } },
     { name: 'desktop', use: { viewport: { width: 1280, height: 720 }, launchOptions: chrome, contextOptions: calm } },
   ],
   webServer: [

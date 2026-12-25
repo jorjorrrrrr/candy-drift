@@ -2,7 +2,7 @@
 // race; it never changes it.
 import * as THREE from 'three';
 import { World } from './world';
-import { env, setMood, setSoft } from './candy';
+import { env, RAMP, setMood, setSoft } from './candy';
 import { Clutter, Silk, Sugar } from './fx';
 import { Fleet, KartView, LOOKS } from './karts';
 import type { Ev, Race } from '../sim/race';
@@ -28,7 +28,7 @@ export class Stage {
   constructor(canvas: HTMLCanvasElement) {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: import.meta.env.MODE === 'test' }); this.gl.outputColorSpace = THREE.LinearSRGBColorSpace; this.gl.info.autoReset = false;
     this.world.scene.add(this.fleet.shadows, this.fleet.wheels, this.sugar.mesh, this.silk.mesh, this.clutter.group); this.post = new Post(this.gl); setMood(0);
-    const m = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { uL: { value: 0 }, uTime: env.uTime, uA: { value: 2 }, uG: { value: new THREE.Vector3(1, 1, 1) }, uV: { value: 1 } }, vertexShader: 'varying vec2 v;void main(){v=position.xy;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `precision highp float;varying vec2 v;uniform float uL,uTime,uA,uV;uniform vec3 uG;float h(float n){return fract(sin(n*127.1)*43758.5);}void main(){vec2 q=v*vec2(min(uA,1.9)*.6,1.);float a=atan(q.y,q.x)*18.;float r=length(v*vec2(.86,1.));float id=floor(a),f=abs(fract(a)-.5);float tk=floor(uTime*22.);float k=step(.62,h(id+tk*3.7))*smoothstep(.5,.1,f+ .28*(1.4-r));float ln=k*smoothstep(.72,1.25,r+.2*h(id*3.1+tk))*uL;float vg=smoothstep(.85,1.6,r)*.34*uV;gl_FragColor=vec4(mix(vec3(.17,.05,.25),uG,step(.001,ln)),max(ln*.6,vg));}` });
+    const m = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { uL: { value: 0 }, uTime: env.uTime, uA: { value: 2 }, uG: { value: new THREE.Vector3(1, 1, 1) }, uV: { value: 1 } }, vertexShader: 'varying vec2 v;void main(){v=position.xy;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `precision highp float;varying vec2 v;uniform float uL,uTime,uA,uV;uniform vec3 uG;${RAMP}float h(float n){return fract(sin(n*127.1)*43758.5);}void main(){vec2 q=v*vec2(min(uA,1.9)*.6,1.);float a=atan(q.y,q.x)*18.;float r=length(v*vec2(.86,1.));float id=floor(a),f=abs(fract(a)-.5);float tk=floor(uTime*22.);float k=step(.62,h(id+tk*3.7))*ramp(.5,.1,f+ .28*(1.4-r));float ln=k*ramp(.72,1.25,r+.2*h(id*3.1+tk))*uL;float vg=ramp(.85,1.6,r)*.34*uV;gl_FragColor=vec4(mix(vec3(.17,.05,.25),uG,step(.001,ln)),max(ln*.6,vg));}` });
     this.over = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); this.over.frustumCulled = false; this.overScene.add(this.over);
     this.world.bakeShadows(this.gl, Math.min(4096, this.gl.capabilities.maxTextureSize)); setSoft(true);
   }
@@ -176,8 +176,8 @@ ticked() { if (!this.race) return; this.hist.push(this.race.cars.map((_, i) => t
 class Post {
   private a: THREE.WebGLRenderTarget; private b: THREE.WebGLRenderTarget; private c: THREE.WebGLRenderTarget; private q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); private s = new THREE.Scene(); private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private bright: THREE.ShaderMaterial; private blur: THREE.ShaderMaterial; private mix: THREE.ShaderMaterial;
   constructor(private gl: THREE.WebGLRenderer) {
-    const rt = (samples: number) => new THREE.WebGLRenderTarget(4, 4, { samples, depthBuffer: samples > 0 }); this.a = rt(4); this.b = rt(0); this.c = rt(0); const vs = 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}'; const mk = (u: Record<string, THREE.IUniform>, f: string) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: 'precision highp float;varying vec2 v;' + f, depthTest: false, depthWrite: false });
-    this.bright = mk({ t: { value: null }, n: { value: 0 }, p: { value: new THREE.Vector2() } }, 'uniform sampler2D t;uniform float n;uniform vec2 p;void main(){vec3 c=vec3(0.);for(int i=-1;i<2;i+=2)for(int j=-1;j<2;j+=2)c+=texture2D(t,v+vec2(i,j)*p).rgb;c*=.25;float l=max(c.r,max(c.g,c.b)),m=min(c.r,min(c.g,c.b));float k=smoothstep(mix(.93,.72,n),1.02,mix(m*.35+l*.65,l,n));gl_FragColor=vec4(c*k,1.);}');
+    const rt = (samples: number) => new THREE.WebGLRenderTarget(4, 4, { samples, depthBuffer: samples > 0 }); this.a = rt(4); this.b = rt(0); this.c = rt(0); const vs = 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}'; const mk = (u: Record<string, THREE.IUniform>, f: string) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: 'precision highp float;varying vec2 v;' + RAMP + f, depthTest: false, depthWrite: false });
+    this.bright = mk({ t: { value: null }, n: { value: 0 }, p: { value: new THREE.Vector2() } }, 'uniform sampler2D t;uniform float n;uniform vec2 p;void main(){vec3 c=vec3(0.);for(int i=-1;i<2;i+=2)for(int j=-1;j<2;j+=2)c+=texture2D(t,v+vec2(i,j)*p).rgb;c*=.25;float l=max(c.r,max(c.g,c.b)),m=min(c.r,min(c.g,c.b));float k=ramp(mix(.93,.72,n),1.02,mix(m*.35+l*.65,l,n));gl_FragColor=vec4(c*k,1.);}');
     this.blur = mk({ t: { value: null }, d: { value: new THREE.Vector2() } }, 'uniform sampler2D t;uniform vec2 d;void main(){vec3 c=texture2D(t,v).rgb*.227;c+=(texture2D(t,v+d*1.385).rgb+texture2D(t,v-d*1.385).rgb)*.316;c+=(texture2D(t,v+d*3.23).rgb+texture2D(t,v-d*3.23).rgb)*.0703;gl_FragColor=vec4(c,1.);}');
     this.mix = mk({ t: { value: null }, g: { value: null }, k: { value: 0.5 } }, 'uniform sampler2D t,g;uniform float k;void main(){vec3 c=texture2D(t,v).rgb,b=texture2D(g,v).rgb*k;gl_FragColor=vec4(1.-(1.-c)*(1.-min(b,1.)),1.);}'); this.q.frustumCulled = false; this.s.add(this.q);
   }

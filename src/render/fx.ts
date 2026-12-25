@@ -1,6 +1,6 @@
 // Everything that flies, glows or pops.
 import * as THREE from 'three';
-import { SKY, env } from './candy';
+import { RAMP, SKY, env } from './candy';
 import { outline } from './candy-outline';
 import type { Thing } from '../sim/race';
 import { main, plank } from '../sim/track';
@@ -18,10 +18,10 @@ export class Sugar {
     const m = new THREE.ShaderMaterial({ uniforms: env as never, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: `attribute vec4 a,b,c;varying vec2 v;varying vec4 k,e;uniform float uBend;void main(){v=uv*2.-1.;k=b;e=c;vec4 w=vec4(a.xyz,1.);${BEND}vec4 m=viewMatrix*w;float s=sin(c.y),o=cos(c.y);m.xy+=mat2(o,s,-s,o)*position.xy*a.w;gl_Position=projectionMatrix*m;}`,
       fragmentShader: `precision highp float;varying vec2 v;varying vec4 k,e;${SKY}void main(){float r=length(v),al=0.;vec3 c=k.rgb;
-      if(e.x<.5){al=smoothstep(1.,.0,r);al*=al;}else if(e.x<1.5){float s=max(0.,1.-abs(v.x)*3.4)*max(0.,1.-abs(v.y))+max(0.,1.-abs(v.y)*3.4)*max(0.,1.-abs(v.x));al=clamp(s*1.6+smoothstep(.4,0.,r)*.8,0.,1.);c=mix(c,vec3(1.),smoothstep(.35,.0,r));}
-      else if(e.x<2.5){al=smoothstep(.12,.0,abs(r-.82));}else if(e.x<3.5){vec2 q=vec2(max(abs(v.x)-.5,0.),v.y);float d=length(q);al=smoothstep(.34,.26,d);c*=.8+.45*smoothstep(.3,-.2,length(q-vec2(0.,.12)));}
-      else if(e.x<4.5){float n=noise(v*2.2+e.y*3.)*.5;al=smoothstep(1.,.35,r+n*.6)*.9;c=mix(c*.82,c*1.12,smoothstep(-.6,.7,v.y+n));}
-      else{vec2 q=abs(v);float d=max(q.x,q.y)*.75+min(q.x,q.y)*.25;al=smoothstep(.72,.64,d);c*=.75+.6*step(0.,v.x*.6+v.y);}
+      if(e.x<.5){al=ramp(1.,.0,r);al*=al;}else if(e.x<1.5){float s=max(0.,1.-abs(v.x)*3.4)*max(0.,1.-abs(v.y))+max(0.,1.-abs(v.y)*3.4)*max(0.,1.-abs(v.x));al=clamp(s*1.6+ramp(.4,0.,r)*.8,0.,1.);c=mix(c,vec3(1.),ramp(.35,.0,r));}
+      else if(e.x<2.5){al=ramp(.12,.0,abs(r-.82));}else if(e.x<3.5){vec2 q=vec2(max(abs(v.x)-.5,0.),v.y);float d=length(q);al=ramp(.34,.26,d);c*=.8+.45*ramp(.3,-.2,length(q-vec2(0.,.12)));}
+      else if(e.x<4.5){float n=noise(v*2.2+e.y*3.)*.5;al=ramp(1.,.35,r+n*.6)*.9;c=mix(c*.82,c*1.12,ramp(-.6,.7,v.y+n));}
+      else{vec2 q=abs(v);float d=max(q.x,q.y)*.75+min(q.x,q.y)*.25;al=ramp(.72,.64,d);c*=.75+.6*step(0.,v.x*.6+v.y);}
       al*=k.a;gl_FragColor=vec4(pow(c,vec3(1./2.2))*al,al*(1.-e.z));}` });
     this.mesh = new THREE.Mesh(this.g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20;
   }
@@ -47,7 +47,7 @@ export class Silk {
     for (let k = 0; k < cars * 2; k++) { this.h.push([]); for (let i = 0; i < Silk.N - 1; i++) { const a = (k * Silk.N + i) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
     this.g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); this.g.setAttribute('inf', new THREE.BufferAttribute(this.inf, 2)); this.g.setAttribute('color', new THREE.BufferAttribute(this.col, 3)); this.g.setIndex(idx);
     this.mesh = new THREE.Mesh(this.g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: env as never, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, vertexShader: `attribute vec2 inf;attribute vec3 color;varying vec2 f;varying vec3 c;uniform float uBend;void main(){f=inf;c=color;vec4 w=vec4(position,1.);${BEND}gl_Position=projectionMatrix*viewMatrix*w;}`,
-      fragmentShader: `precision highp float;varying vec2 f;varying vec3 c;uniform float uTime;void main(){if(f.y<=.001)discard;float x=abs(f.x);float th=.75+.25*sin(f.x*17.+f.y*30.);vec3 k=mix(c*1.25+.12,c,smoothstep(0.,.6,x))*th;k=mix(k,vec3(.17,.04,.25),smoothstep(.68,.8,x));float a=smoothstep(1.,.9,x)*min(1.,f.y*1.5);gl_FragColor=vec4(pow(k,vec3(1./2.2)),a);}` }));
+      fragmentShader: `precision highp float;varying vec2 f;varying vec3 c;uniform float uTime;${RAMP}void main(){if(f.y<=.001)discard;float x=abs(f.x);float th=.75+.25*sin(f.x*17.+f.y*30.);vec3 k=mix(c*1.25+.12,c,ramp(0.,.6,x))*th;k=mix(k,vec3(.17,.04,.25),ramp(.68,.8,x));float a=ramp(1.,.9,x)*min(1.,f.y*1.5);gl_FragColor=vec4(pow(k,vec3(1./2.2)),a);}` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 4;
   }
   private static COL = [new THREE.Color('#ffd9ec'), new THREE.Color('#ffffff'), new THREE.Color('#ff3f94'), new THREE.Color('#ffb400')];
@@ -74,14 +74,14 @@ export class Clutter {
   constructor() {
     const N = 24, im = (g: THREE.BufferGeometry, m: THREE.Material, n: number, order = 6) => { const x = new THREE.InstancedMesh(g, m, n); x.frustumCulled = false; x.count = 0; x.renderOrder = order; this.group.add(x); return x; };
     const s = new THREE.SphereGeometry(1, 26, 18);
-    this.bub = im(s, film(`vec3 c=mix(vec3(1.,.30,.62),vec3(1.,.72,.88),fr);c+=.35*cos(6.28*(nv*1.3+vec3(0.,.33,.67))+l.y*2.)*.35;float sp=pow(max(dot(reflect(-E,N),uSun),0.),40.)+smoothstep(.93,.96,dot(N,normalize(vec3(-.4,.75,0.)+E*.8)));c+=sp;gl_FragColor=vec4(tone(c*1.1+vec3(.25,.02,.12)*uNight),clamp(.42+fr*.55+sp,0.,1.));`), N);
+    this.bub = im(s, film(`vec3 c=mix(vec3(1.,.30,.62),vec3(1.,.72,.88),fr);c+=.35*cos(6.28*(nv*1.3+vec3(0.,.33,.67))+l.y*2.)*.35;float sp=pow(max(dot(reflect(-E,N),uSun),0.),40.)+ramp(.93,.96,dot(N,normalize(vec3(-.4,.75,0.)+E*.8)));c+=sp;gl_FragColor=vec4(tone(c*1.1+vec3(.25,.02,.12)*uNight),clamp(.42+fr*.55+sp,0.,1.));`), N);
     this.bubLine = im(new THREE.SphereGeometry(1, 18, 12), outline(0.05), N, 5);
     const p = new Build(); for (const [x, y, z, r] of [[0, 0.9, 0, 1.35], [1.5, 0.6, 0.5, 1], [-1.5, 0.65, -0.3, 1.05], [0.4, 0.6, 1.7, 1], [-0.5, 0.6, -1.8, 1.05], [1.2, 0.5, -1.4, 0.85], [-1.3, 0.5, 1.4, 0.9], [2.5, 0.35, -0.3, 0.7], [-2.5, 0.4, 0.4, 0.75]]) p.ball('#fff', GUMMY, { p: [x, y, z], s: r }, 12, 8);
     this.puff = im(p.done(), film(`float n=noise(w3.xz*1.4+uTime*.5)*.5+noise(w3.xy*2.3-uTime*.3)*.5;vec3 c=mix(vec3(1.,.45,.72),vec3(1.,.90,.96),clamp(N.y*.5+.5+(n-.5)*.8,0.,1.))*(uAmb*.5+.55+uSunCol*.16);gl_FragColor=vec4(tone(c),clamp(.93-fr*.75,0.,1.));`), N);
     const g = new Build(); let sd = 5; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647; const cs = ['#ff3d78', '#3fe0c0', '#7fd0ff', '#ffffff', '#b06bff'];
     for (let i = 0; i < 46; i++) { const a = R() * 6.28, r = Math.sqrt(R()), k = 0.13 + R() * 0.17; g.add(new THREE.OctahedronGeometry(1, 0), cs[i % 5], [1, 0.8, 1], { p: [Math.cos(a) * r * 2.5, k * 0.7, Math.sin(a) * r * 4.4], s: k, r: [R() * 3, R() * 3, 0] }); }
     this.grain = im(g.done(), candy([]), N, 0);
-    this.shell = im(new THREE.IcosahedronGeometry(1, 2), film(`float hx=smoothstep(.93,1.,max(max(abs(sin(l.x*5.+l.y*3.)),abs(sin(l.y*5.-l.z*3.))),abs(sin(l.z*5.+l.x*3.))));vec3 c=mix(vec3(.55,1.,.93),vec3(1.,.95,1.),fr)+hx*.25;float sp=pow(max(dot(N,normalize(uSun+E)),0.),60.);float sw=smoothstep(.12,0.,abs(fract(l.y*.5-uTime*.45)-.5));gl_FragColor=vec4(tone(c*1.2+sp+sw*.4),clamp(.10+fr*.72+hx*.10+sp+sw*.14,0.,.92));`), 8, 8);
+    this.shell = im(new THREE.IcosahedronGeometry(1, 2), film(`float hx=ramp(.93,1.,max(max(abs(sin(l.x*5.+l.y*3.)),abs(sin(l.y*5.-l.z*3.))),abs(sin(l.z*5.+l.x*3.))));vec3 c=mix(vec3(.55,1.,.93),vec3(1.,.95,1.),fr)+hx*.25;float sp=pow(max(dot(N,normalize(uSun+E)),0.),60.);float sw=ramp(.12,0.,abs(fract(l.y*.5-uTime*.45)-.5));gl_FragColor=vec4(tone(c*1.2+sp+sw*.4),clamp(.10+fr*.72+hx*.10+sp+sw*.14,0.,.92));`), 8, 8);
     this.mark = im(new THREE.TorusGeometry(1, 0.09, 6, 30), film(`float b=step(.5,fract(uTime*5.));gl_FragColor=vec4(mix(vec3(.25,.95,.8),vec3(1.,.3,.6),b),.95);`), 16, 9); void SHINY;
   }
   things(list: Thing[], now: number, dt: number) {

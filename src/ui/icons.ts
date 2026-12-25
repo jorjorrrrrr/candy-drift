@@ -12,3 +12,4 @@ export const CUP = svg(`<path d="M28 14h44v24c0 16-9 26-22 26S28 54 28 38z" fill
 export const PAUSE = svg('<rect x="26" y="22" width="17" height="56" rx="8" fill="currentColor"/><rect x="57" y="22" width="17" height="56" rx="8" fill="currentColor"/>');
 export const GEAR = svg('<path d="M50 34a16 16 0 1 0 0 32 16 16 0 0 0 0-32zM43 8h14l3 12 9 4 11-6 10 10-6 11 4 9 12 3v14l-12 3-4 9 6 11-10 10-11-6-9 4-3 12H43l-3-12-9-4-11 6-10-10 6-11-4-9-12-3V49l12-3 4-9-6-11 10-10 11 6 9-4z" fill="currentColor" fill-rule="evenodd"/>', '-2 6 104 104');
 export const UP = svg('<path d="M50 14L84 52H63v34H37V52H16z" fill="#3fe0c0" stroke="#2b1547" stroke-width="6" stroke-linejoin="round"/>');
+export const PHONE = svg(`<g><rect x="30" y="10" width="40" height="80" rx="9" fill="#3fe0c0" ${O}/><rect x="37" y="20" width="26" height="54" rx="3" fill="#fff6ea"/><circle cx="50" cy="82" r="3" fill="#2b1547"/></g>`);
