@@ -219,6 +219,19 @@ module Rules {
   {}
 
   // r is a random number from 0 to 99
+  // with fewer cars the last one still draws like an eighth, and the first like a first
+  function FieldRank(place: N, field: N): (r: N)
+    requires 1 <= place <= 8 && 1 <= field <= 8
+    ensures 1 <= r <= 8
+    ensures place == 1 ==> r == 1
+    ensures field == 8 ==> r == place
+    ensures field > 1 && place >= field ==> r == 8
+  { if field <= 1 || place == 1 then 1 else if place >= field then 8 else if field == 8 then place else RankStep(place, field) }
+  function RankStep(place: N, field: N): (r: N)
+    requires 2 <= place < field < 8
+    ensures 2 <= r <= 7
+  { var up := place + (8 - field); if place * 2 >= field then up else place }
+
   function Roll(rank: N, late: bool, r: N): (item: N)
     requires 0 <= r < 100
     ensures 1 <= item <= 4

@@ -1,5 +1,5 @@
 // GENERATED from rules/Rules.dfy by `npm run rules` - do not edit.
-// finished with 80 verified, 0 errors
+// finished with 82 verified, 0 errors
 /* eslint-disable */
 import BigNumber from 'bignumber.js';
 const __proc = { argv: [], exitCode: 0, stdout: { write() {} } };
@@ -1533,6 +1533,25 @@ let Rules = (function() {
         }
       } else {
         return 0;
+      }
+    };
+    static FieldRank(place, field) {
+      if (((field) <= (1)) || ((place) === (1))) {
+        return 1;
+      } else if ((place) >= (field)) {
+        return 8;
+      } else if ((field) === (8)) {
+        return place;
+      } else {
+        return Rules.__default.RankStep(place, field);
+      }
+    };
+    static RankStep(place, field) {
+      let _0_up = (place) + ((8) - (field));
+      if (((place) * (2)) >= (field)) {
+        return _0_up;
+      } else {
+        return place;
       }
     };
     static Roll(rank, late, r) {

@@ -17,10 +17,12 @@ export type Ev =
   | { t: 'hit'; i: number; by: number; kind: number; broke: boolean }
   | { t: 'swap'; i: number; at: number } | { t: 'swapoff'; i: number; at: number }
   | { t: 'pad'; i: number } | { t: 'boost'; i: number; tier: number } | { t: 'start'; i: number }
-  | { t: 'wall'; i: number; v: number } | { t: 'land'; i: number; v: number } | { t: 'jump'; i: number } | { t: 'fell'; i: number } | { t: 'reset'; i: number }
+  | { t: 'wall'; i: number; v: number } | { t: 'land'; i: number; v: number } | { t: 'jump'; i: number } | { t: 'fell'; i: number } | { t: 'reset'; i: number } | { t: 'splash'; i: number } | { t: 'jet'; i: number }
   | { t: 'bump'; i: number; j: number; v: number }
   | { t: 'lap'; i: number; lap: number; ticks: number } | { t: 'finish'; i: number; place: number; at: number }
   | { t: 'pass'; i: number; j: number } | { t: 'calm' } | { t: 'over' };
+/** What each driver's own machine decides about its own car. */
+export const OWN = ['boost', 'pad', 'start', 'wall', 'land', 'jump', 'fell', 'bump', 'splash', 'jet'];
 export interface Tally { gold: number; pink: number; hits: number; hurt: number; swapped: number; passes: number; lastPass: number; falls: number; pads: number; walls: number; blocked: number; best: number; worst: number }
 const newTally = (): Tally => ({ gold: 0, pink: 0, hits: 0, hurt: 0, swapped: 0, passes: 0, lastPass: -1, falls: 0, pads: 0, walls: 0, blocked: 0, best: 0, worst: 0 });
 
@@ -33,16 +35,16 @@ export interface Car {
 }
 export const rng = (seed: number) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-export interface Setup { chars: number[]; grid: number[]; ctrl: Ctrl[]; seed: number; gentle?: boolean; guest?: boolean; me: number; alone?: boolean }
+export interface Setup { chars: number[]; grid: number[]; ctrl: Ctrl[]; seed: number; gentle?: boolean; guest?: boolean; me: number; alone?: boolean; /** seats nobody drives, not even a computer */ absent?: boolean[] }
 
 export class Race {
   now = START; cars: Car[]; things: Thing[] = []; events: Ev[] = [];
   /** when each jar comes back */ jars = new Int32Array(JAR_ROWS.length * JARS_PER_ROW).fill(-100000);
   order: number[]; over = false; first = -1; late = false; private nextId = 1; private rnd: () => number;
-  private hitBy = new Map<number, Set<number>>(); readonly guest: boolean; readonly me: number; private gentle: boolean; readonly alone: boolean;
+  private hitBy = new Map<number, Set<number>>(); readonly guest: boolean; readonly me: number; private gentle: boolean; readonly alone: boolean; readonly absent: boolean[]; /** how many really race */ readonly field: number;
   private lastWatch: number[] = [];
   constructor(o: Setup) {
-    this.rnd = rng(o.seed); this.guest = !!o.guest; this.me = o.me; this.gentle = !!o.gentle; this.alone = !!o.alone;
+    this.rnd = rng(o.seed); this.guest = !!o.guest; this.me = o.me; this.gentle = !!o.gentle; this.alone = !!o.alone; this.absent = o.chars.map((_, i) => (o.alone ? i !== o.me : !!o.absent?.[i])); this.field = this.absent.filter((x) => !x).length;
     this.cars = o.chars.map((ch, i) => {
       const slot = gridSlot(o.grid.indexOf(i));
       return { ch, ctrl: o.ctrl[i], human: o.ctrl[i] !== 'ai', k: newKin(slot.s, slot.lat), r: R.fresh(), p: R.prog(0, 0, 0), brain: newBrain(i, this.rnd), input: { steer: 0, gas: false, drift: false }, place: o.grid.indexOf(i) + 1, finish: -1, lapStart: 0, prevS: slot.s, gasSince: 1e9, started: false, useAt: -1, swap: null, tally: newTally(), level: 2, auto: false, slip: false, moved: false };
@@ -70,8 +72,8 @@ export class Race {
     const lead = this.order[0];
     for (let i = 0; i < 8; i++) {
       const c = this.cars[i];
+      if (this.absent[i]) continue;
       if (this.guest && i !== this.me) { this.coast(c); continue; }
-      if (this.alone && i !== this.me) continue;
       c.prevS = c.k.s; const prevPath = c.k.path;
       if (c.ctrl === 'net') { this.coast(c); }
       else {
@@ -85,7 +87,7 @@ export class Race {
         if (!c.started && go && c.gasSince <= 12) { c.started = true; if (c.gasSince >= -60) { c.r = R.giveBoost(c.r, c.ch, R.START_TICKS); this.emit({ t: 'start', i }); } }
         if (now > 12) c.started = true;
         const gap = Math.max(0, this.gap(lead, i));
-        const m: Mods = { boost: c.r.dtor_boost > 0, spin: c.r.dtor_spin > 0, grains: c.r.dtor_spin > 0 && c.slip, cloud: c.r.dtor_cloud > 0, catchUp: c.finish >= 0 ? 0 : R.catchUp(gap, c.r.dtor_boost > 0), go, pace: c.finish >= 0 ? 0.62 : 1 };
+        const m: Mods = { boost: c.r.dtor_boost > 0, spin: c.r.dtor_spin > 0, grains: c.r.dtor_spin > 0 && c.slip, cloud: c.r.dtor_cloud > 0, catchUp: c.finish >= 0 ? 0 : R.catchUp(gap, c.r.dtor_boost > 0), go, pace: c.finish >= 0 ? 0.62 : 1, now };
         const was = c.k.drift, mv = step(c.k, c.input, m, STATS[c.ch]);
         if (was && !c.k.drift) { const t = R.tier(c.r.dtor_drift); if (!m.spin) { c.r = R.releaseDrift(c.r, c.ch); if (t) { this.emit({ t: 'boost', i, tier: t }); if (t === 3) c.tally.gold++; if (t === 2) c.tally.pink++; } } }
         c.r = R.tick(c.r, c.ch, !!c.k.drift, mv.turning);
@@ -93,13 +95,13 @@ export class Race {
         if (mv.jumped) this.emit({ t: 'jump', i });
         if (mv.landed > 3) this.emit({ t: 'land', i, v: mv.landed });
         if (mv.fell) { this.emit({ t: 'fell', i }); c.tally.falls++; }
-        if (mv.reset) this.emit({ t: 'reset', i });
+        if (mv.reset) this.emit({ t: 'reset', i }); if (mv.splash) this.emit({ t: 'splash', i }); if (mv.jet) this.emit({ t: 'jet', i });
       }
       if (!c.k.path && !prevPath && c.k.rescue === 0) this.pads(c, i);
       if (!this.guest) this.progress(c, i);
       else if (i === this.me) this.progress(c, i, true);
     }
-    if (go && !this.alone) this.bumps();
+    if (go) this.bumps();
     if (!this.guest && go) { this.jarsAndThings(); this.swaps(); this.places(); this.useItems(); }
   }
 
@@ -139,6 +141,7 @@ export class Race {
 
   private bumps() {
     for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) {
+      if (this.absent[a] || this.absent[b]) continue;
       const A = this.cars[a], B = this.cars[b], x = A.k, y = B.k;
       if (x.path !== y.path || Math.abs(x.y - y.y) > 1.4 || x.rescue || y.rescue) continue;
       let ds = y.s - x.s; if (!x.path) { if (ds > L / 2) ds -= L; if (ds < -L / 2) ds += L; }
@@ -156,14 +159,14 @@ export class Race {
   private jarsAndThings() {
     const now = this.now;
     for (let i = 0; i < 8; i++) {
-      const c = this.cars[i]; if (c.finish >= 0 || c.k.rescue || c.k.path) continue;
+      const c = this.cars[i]; if (this.absent[i] || c.finish >= 0 || c.k.rescue || c.k.path) continue;
       const moved = main.wrap(c.k.s - c.prevS);
       if (moved < 20 && c.r.dtor_item === 0 && c.k.y < 1.6) for (let r = 0; r < JAR_ROWS.length; r++) {
         const d = main.wrap(JAR_ROWS[r] - c.prevS); if (d > moved + 1e-6) continue;
         let best = -1, bd = 1.75; for (let j = 0; j < JARS_PER_ROW; j++) { const g = Math.abs(jarLat(j) - c.k.lat); if (g < bd && this.jars[r * JARS_PER_ROW + j] <= now) { bd = g; best = j; } }
         if (best < 0) continue;
         this.jars[r * JARS_PER_ROW + best] = now + 60;
-        const item = R.roll(c.place, this.late, Math.floor(this.rnd() * 100));
+        const item = R.roll(R.fieldRank(c.place, this.field), this.late, Math.floor(this.rnd() * 100));
         c.r = R.pickUp(c.r, c.ch, item); c.useAt = now + 60 + Math.floor(this.rnd() * 180);
         this.emit({ t: 'jar', i, row: r, jar: best, item });
       }
@@ -172,7 +175,7 @@ export class Race {
       if (now >= o.until) { this.remove(o, false); continue; }
       if (now < o.lands) continue;
       for (let i = 0; i < 8; i++) {
-        const c = this.cars[i]; if (c.finish >= 0 || c.k.rescue || c.k.path !== o.path || c.k.y > 1.5) continue;
+        const c = this.cars[i]; if (this.absent[i] || c.finish >= 0 || c.k.rescue || c.k.path !== o.path || c.k.y > 1.5) continue;
         if (o.owner === i && (o.kind !== R.BUBBLE || now - o.born < 180)) continue;
         let ds = c.k.s - o.s; if (ds > L / 2) ds -= L; if (ds < -L / 2) ds += L;
         const rs = o.kind === R.BUBBLE ? 2.6 : o.kind === R.CLOUD ? 4.6 : 5, rl = o.kind === R.BUBBLE ? 2.35 : o.kind === R.CLOUD ? 3.6 : 2.7;
@@ -195,7 +198,7 @@ export class Race {
   }
   private cancel(i: number) { const c = this.cars[i]; if (c.swap) { this.emit({ t: 'swapoff', i, at: c.swap.at }); c.swap = null; } }
 
-  private able(i: number) { const c = this.cars[i]; return c.finish < 0 && c.r.dtor_spin === 0 && c.k.rescue === 0 && c.k.y < 0.6 && c.r.dtor_immune === 0; }
+  private able(i: number) { const c = this.cars[i]; return !this.absent[i] && c.finish < 0 && c.r.dtor_spin === 0 && c.k.rescue === 0 && c.k.y < 0.6 && c.r.dtor_immune === 0; }
   swapPick(i: number) { return R.swapTarget(this.order, i, this.cars.map((_, j) => Math.max(0, Math.min(100000, Math.round(this.gap(j, i))))), this.cars.map((_, j) => this.able(j)), this.late); }
 
   /** The player (or a computer) throws what it holds. */
@@ -247,11 +250,11 @@ export class Race {
   private able2(i: number) { const c = this.cars[i]; return c.finish < 0 && c.r.dtor_spin === 0 && c.k.rescue === 0; }
 
   private places() {
-    const keys = this.cars.map((c, i) => c.finish >= 0 ? 90000000 - c.finish : c.p.dtor_lap || c.p.dtor_cp ? R.total(c.p) : Math.round(this.dist(i)) + (this.dist(i) < 0 ? 0 : 0));
+    const keys = this.cars.map((c, i) => this.absent[i] ? -900000 - i : c.finish >= 0 ? 90000000 - c.finish : c.p.dtor_lap || c.p.dtor_cp ? R.total(c.p) : Math.round(this.dist(i)) + (this.dist(i) < 0 ? 0 : 0));
     const old = this.order; this.order = R.places(keys);
     this.order.forEach((i, n) => {
       const c = this.cars[i], was = c.place; c.place = n + 1;
-      if (was > n + 1 && this.now > 120 && c.finish < 0) { c.tally.passes += was - n - 1; c.tally.lastPass = this.now; const j = old[n]; if (j !== i) this.emit({ t: 'pass', i, j }); }
+      if (was > n + 1 && !this.absent[i] && this.now > 120 && c.finish < 0) { c.tally.passes += was - n - 1; c.tally.lastPass = this.now; const j = old[n]; if (j !== i) this.emit({ t: 'pass', i, j }); }
       if (this.now > 600) { c.tally.worst = Math.max(c.tally.worst, n + 1); }
     });
     const lead = this.cars[this.order[0]];
@@ -262,7 +265,7 @@ export class Race {
 
   /** How hard the computers try: they watch the people, never their own speed. */
   private watch() {
-    const people = this.order.filter((i) => this.cars[i].human), bots = this.order.filter((i) => !this.cars[i].human);
+    const people = this.order.filter((i) => this.cars[i].human), bots = this.order.filter((i) => !this.cars[i].human && !this.absent[i]);
     if (!people.length || this.now < 0) return;
     if (this.now % 300 === 0) this.lastWatch = bots.slice(-2);
     for (const i of bots) {
@@ -274,8 +277,8 @@ export class Race {
   }
   private useItems() {
     for (let i = 0; i < 8; i++) {
-      if (this.alone) break; const c = this.cars[i]; if ((c.ctrl !== 'ai' && !c.auto) || c.finish >= 0 || !c.r.dtor_item || this.now < c.useAt) continue;
-      const it = c.r.dtor_item, behind = this.order[c.place], near = behind !== undefined && this.gap(i, behind) < 60;
+      if (this.absent[i]) continue; const c = this.cars[i]; if ((c.ctrl !== 'ai' && !c.auto) || c.finish >= 0 || !c.r.dtor_item || this.now < c.useAt) continue;
+      const it = c.r.dtor_item, behind = this.order[c.place], near = behind !== undefined && !this.absent[behind] && this.gap(i, behind) < 60;
       let fwd = true;
       if (it === R.BUBBLE) fwd = c.place > 2 || !near; else if (it === R.CLOUD) fwd = c.place > 1 && this.rnd() < 0.75; else if (it === R.GRAINS && c.place === 1 && near) fwd = false; else if (it === R.SWAP) fwd = this.swapPick(i) >= 0 && this.rnd() < 0.7;
       if (it === R.DASH && fwd && Math.abs(main.curve(c.k.s + 25)) > 0.018 && this.now < c.useAt + 120) continue;
@@ -320,7 +323,7 @@ export class Race {
       case 'swap': this.cars[e.i].swap = { at: e.at, when: this.now + 60 }; break; case 'swapoff': this.cars[e.i].swap = null; break;
       case 'hit': { const c = this.cars[e.i]; this.cars[e.by] && (this.cars[e.by].swap = null); if (e.kind === R.SWAP && x && !e.broke) { [e.i, e.by].forEach((i, n) => { const q = this.cars[i], o = n * 13; q.moved = true; q.k = kinIn(x, o); q.p = R.prog(x[o + 10], x[o + 11], x[o + 12]); }); if (e.by === me) this.cars[me].r = R.swapDone(this.cars[me].r, this.cars[me].ch); break; } if (e.broke) break; if (e.kind !== R.CLOUD) c.slip = e.kind === R.GRAINS; if (e.i === me) { c.r = R.attack(R.calmHit(c.r, c.ch), c.ch, e.kind).car; if (e.kind === R.BUBBLE) { c.k.vy = 9; c.k.y = Math.max(c.k.y, 0.05); } if (e.kind !== R.CLOUD) c.k.drift = 0; } break; }
       case 'finish': this.cars[e.i].finish = e.at; this.cars[e.i].place = e.place; if (this.first < 0) this.first = e.at; break; case 'lap': if (e.i === me) return false; break; case 'calm': this.late = true; break; case 'over': this.over = true; break;
-      case 'boost': case 'pad': case 'start': case 'wall': case 'land': case 'jump': case 'fell': case 'reset': if (e.i === me) return false; break; case 'bump': if (e.i === me || e.j === me) return false; break; case 'go': return false;
+      case 'boost': case 'pad': case 'start': case 'wall': case 'land': case 'jump': case 'fell': case 'reset': case 'splash': case 'jet': if (e.i === me) return false; break; case 'bump': if (e.i === me || e.j === me) return false; break; case 'go': return false;
     }
     return true;
   }
@@ -330,5 +333,5 @@ export class Race {
 }
 const kinOut = (k: Kin) => [k.path, k.s, k.lat, k.h, k.v, k.y, k.slip, k.steer, k.drift, k.rescue];
 function kinIn(a: ArrayLike<number>, o: number): Kin {
-  const k = newKin(0, 0); k.path = a[o] ? 1 : 0; const road = k.path ? plank : main; k.s = road.wrap(a[o + 1]); k.lat = Math.max(-HALF, Math.min(HALF, a[o + 2])); k.h = Math.max(-4, Math.min(4, a[o + 3])); k.v = Math.max(0, Math.min(TOP * 1.45, a[o + 4])); k.y = Math.max(0, Math.min(40, a[o + 5])); k.slip = Math.max(-2, Math.min(2, a[o + 6])); k.steer = Math.max(-1, Math.min(1, a[o + 7])); k.drift = Math.sign(a[o + 8]) as -1 | 0 | 1; k.rescue = Math.max(0, Math.min(90, a[o + 9])); return k;
+  const k = newKin(0, 0); k.path = a[o] ? 1 : 0; const road = k.path ? plank : main; k.s = road.wrap(a[o + 1]); k.lat = Math.max(-HALF, Math.min(HALF, a[o + 2])); k.h = Math.max(-4, Math.min(4, a[o + 3])); k.v = Math.max(0, Math.min(TOP * 1.45, a[o + 4])); k.y = Math.max(0, Math.min(40, a[o + 5])); k.slip = Math.max(-2, Math.min(2, a[o + 6])); k.steer = Math.max(-1, Math.min(1, a[o + 7])); k.drift = Math.sign(a[o + 8]) as -1 | 0 | 1; k.rescue = Math.max(0, Math.min(90, a[o + 9])); k.slide = k.h; return k;
 }

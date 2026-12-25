@@ -1,7 +1,7 @@
 // How a car moves. This is the part that is tuned by feel; it is not proved.
 // It lives in road coordinates, so it is cheap, never tunnels through a wall
 // and costs only a handful of numbers to send to a friend.
-import { main, plank, L, HALF, PLANK_HALF, PLANK_A, PLANK_B, PLANK_SIDE, RAMP, type Frame } from './track';
+import { main, plank, L, HALF, PLANK_HALF, PLANK_A, PLANK_B, PLANK_SIDE, RAMP, BELTS, FALLS, JETS, ICE, fallDown, jetUp, within, type Frame } from './track';
 
 export const DT = 1 / 60;
 export const TOP = 40;
@@ -29,19 +29,20 @@ export interface Kin {
   steer: number;                                   // smoothed, for the wheels and the lean
   rescue: number;                                  // ticks left in the cotton candy cloud
   stuck: number; wrong: number; pressed: number;
+  slide: number;                                   // which way it really travels; differs from h only on ice
 }
-export const newKin = (s: number, lat: number): Kin => ({ s, lat, h: 0, v: 0, y: 0, vy: 0, path: 0, drift: 0, slip: 0, hop: 0, steer: 0, rescue: 0, stuck: 0, wrong: 0, pressed: 0 });
+export const newKin = (s: number, lat: number): Kin => ({ s, lat, h: 0, v: 0, y: 0, vy: 0, path: 0, drift: 0, slip: 0, hop: 0, steer: 0, rescue: 0, stuck: 0, wrong: 0, pressed: 0, slide: 0 });
 
 /** What the rules say about the car right now. */
-export interface Mods { boost: boolean; spin: boolean; grains: boolean; cloud: boolean; catchUp: number; go: boolean; pace: number }
-export interface Moved { wall: number; landed: number; fell: boolean; jumped: boolean; turning: boolean; reset: boolean }
+export interface Mods { boost: boolean; spin: boolean; grains: boolean; cloud: boolean; catchUp: number; go: boolean; pace: number; now?: number }
+export interface Moved { wall: number; landed: number; fell: boolean; jumped: boolean; turning: boolean; reset: boolean; splash: boolean; jet: boolean }
 const f: Frame = {} as Frame;
 export const roadOf = (k: Kin) => (k.path ? plank : main);
 /** Where the car is round the lap even while it is on the plank. */
 export const mainS = (k: Kin) => (k.path ? PLANK_A + (k.s / plank.length) * (PLANK_B - PLANK_A) : k.s);
 
 export function step(k: Kin, inp: Input, m: Mods, st: Stats): Moved {
-  const out: Moved = { wall: 0, landed: 0, fell: false, jumped: false, turning: false, reset: false };
+  const out: Moved = { wall: 0, landed: 0, fell: false, jumped: false, turning: false, reset: false, splash: false, jet: false };
   if (k.rescue > 0) { k.rescue--; k.v = 0; k.y = 1.2 * (k.rescue / 90) * 4; k.drift = 0; k.slip *= 0.9; if (k.rescue === 0) { k.y = 0; k.v = TOP * 0.45; } return out; }
   const road = roadOf(k); road.frame(k.s, f);
   let steer = m.spin ? 0 : Math.max(-1, Math.min(1, inp.steer));
@@ -67,6 +68,7 @@ export function step(k: Kin, inp: Input, m: Mods, st: Stats): Moved {
   // ---- turning
   const grip = Math.min(1, k.v / 14) * st.turn * (k.y > 0.3 ? 0.35 : 1);
   const w = k.drift ? (k.drift * 1.12 + k.steer * 0.98) * grip : k.steer * (1.42 - 0.12 * Math.min(1, k.v / TOP)) * grip;
+  const now = m.now ?? 0, icy = !k.path && k.y < 0.3 && ICE.some((z) => within(k.s, z.s, z.len));
   const ds = (k.v * Math.cos(k.h) * DT) / Math.max(0.35, 1 - f.k * k.lat);
   k.h += w * DT - f.k * ds;
   // let go of the wheel and the car settles along the road by itself
@@ -74,7 +76,14 @@ export function step(k: Kin, inp: Input, m: Mods, st: Stats): Moved {
   while (k.h > Math.PI) k.h -= 2 * Math.PI; while (k.h < -Math.PI) k.h += 2 * Math.PI;
   k.slip += ((k.drift ? k.drift * (0.42 + 0.16 * k.drift * k.steer) : k.steer * 0.07) - k.slip) * (k.drift ? 0.13 : 0.16);
   out.turning = !!k.drift && w * k.drift > 0.3;
-  k.s += ds; k.lat += k.v * Math.sin(k.h) * DT;
+  // on ice the car goes on travelling the old way for a moment; a slide needs less of it
+  k.slide += (k.h - k.slide) * (icy ? (k.drift ? 0.095 : 0.075) : 0.5); if (Math.abs(k.h - k.slide) > 1.2) k.slide = k.h;
+  const s0 = k.s; k.s += ds; k.lat += k.v * Math.sin(icy ? k.slide : k.h) * DT;
+  if (!k.path && k.y < 0.2) {
+    for (const b of BELTS) if (within(k.s, b.s, b.len)) k.lat += b.push * DT;
+    for (const j of JETS) if (Math.abs(main.wrap(k.s - j.s + 50) - 50) < 2.6 && Math.abs(k.lat - j.lat) < 2.5 && jetUp(j, now) > 0.5) { k.vy = 15.5; k.y = 0.05; out.jet = true; }
+  }
+  if (!k.path && k.y < 6) for (const c of FALLS) { const d = main.wrap(c.s - s0); if (d <= ds && ds > 0 && fallDown(c, k.lat < 0 ? -1 : 1, now) > 0.6) { k.v *= 0.5; k.drift = 0; out.splash = true; } }
 
   // ---- up and down
   if (k.y > 0 || k.vy > 0) { k.vy -= 34 * DT; k.y += k.vy * DT; if (k.y <= 0) { out.landed = -k.vy; k.y = 0; k.vy = 0; } }
@@ -89,7 +98,7 @@ export function step(k: Kin, inp: Input, m: Mods, st: Stats): Moved {
     const edge = HALF - 1.25, a = k.s - PLANK_A;
     if (a > -4 && a < 15 && k.lat * PLANK_SIDE > edge - 1.4 && k.h * PLANK_SIDE > 0.04 && k.v > 5) {
       const p = main.frame(k.s), x = p.x + p.rx * k.lat, y = p.y + p.ry * k.lat, z = p.z + p.rz * k.lat, q = plank.project(x, y, z, 12, 18), g = plank.frame(q.s);
-      k.h = angle(p, g, k.h); k.path = 1; k.s = q.s; k.lat = Math.max(-1.6, Math.min(1.6, q.lat)); k.h *= 0.5;
+      k.h = angle(p, g, k.h); k.path = 1; k.s = q.s; k.lat = Math.max(-1.6, Math.min(1.6, q.lat)); k.h *= 0.3;
     } else if (Math.abs(k.lat) > edge) {
       const side = Math.sign(k.lat), into = Math.max(0, Math.sin(k.h) * side);
       k.lat = side * edge; out.wall = into * k.v;

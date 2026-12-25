@@ -1,4 +1,5 @@
 import { Stage } from '../src/render/stage'; import { Race } from '../src/sim/race';
+import { useTrack } from '../src/sim/track'; useTrack(Number(new URLSearchParams(location.search).get('t') ?? 0));
 const cv = document.querySelector('canvas')!, st = new Stage(cv); const N = [0, 1, 2, 3, 4, 5, 6, 7]; st.auto = false;
 let r: Race;
 (window as any).shot = (o: any) => {

@@ -6,7 +6,7 @@ import { env, RAMP, setMood, setSoft } from './candy';
 import { Clutter, Silk, Sugar } from './fx';
 import { Fleet, KartView, LOOKS } from './karts';
 import type { Ev, Race } from '../sim/race';
-import { main, plank, START_S, JARS_PER_ROW, JAR_ROWS, jarLat, type Frame } from '../sim/track';
+import { main, plank, START_S, JARS_PER_ROW, JAR_ROWS, JETS, FALLS, TRACK, jarLat, jetUp, fallDown, type Frame } from '../sim/track';
 import { rampLift, TOP } from '../sim/kin';
 import { tier } from '../rules';
 
@@ -27,11 +27,17 @@ export class Stage {
   private showKart: KartView | null = null; private podium: number[] = []; private pop = new Float32Array(32).fill(-9999); private spinSeed: number[] = Array(8).fill(1); private swapFlash = 0; heard: (e: Ev) => void = () => {};
   constructor(canvas: HTMLCanvasElement) {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: import.meta.env.MODE === 'test' }); this.gl.outputColorSpace = THREE.LinearSRGBColorSpace; this.gl.info.autoReset = false;
-    this.world.scene.add(this.fleet.shadows, this.fleet.wheels, this.sugar.mesh, this.silk.mesh, this.clutter.group); this.post = new Post(this.gl); setMood(0);
+    this.world.own(); this.lodge(); this.post = new Post(this.gl); setMood(0);
     const m = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { uL: { value: 0 }, uTime: env.uTime, uA: { value: 2 }, uG: { value: new THREE.Vector3(1, 1, 1) }, uV: { value: 1 } }, vertexShader: 'varying vec2 v;void main(){v=position.xy;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `precision highp float;varying vec2 v;uniform float uL,uTime,uA,uV;uniform vec3 uG;${RAMP}float h(float n){return fract(sin(n*127.1)*43758.5);}void main(){vec2 q=v*vec2(min(uA,1.9)*.6,1.);float a=atan(q.y,q.x)*18.;float r=length(v*vec2(.86,1.));float id=floor(a),f=abs(fract(a)-.5);float tk=floor(uTime*22.);float k=step(.62,h(id+tk*3.7))*ramp(.5,.1,f+ .28*(1.4-r));float ln=k*ramp(.72,1.25,r+.2*h(id*3.1+tk))*uL;float vg=ramp(.85,1.6,r)*.34*uV;gl_FragColor=vec4(mix(vec3(.17,.05,.25),uG,step(.001,ln)),max(ln*.6,vg));}` });
     this.over = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); this.over.frustumCulled = false; this.overScene.add(this.over);
-    this.world.bakeShadows(this.gl, Math.min(4096, this.gl.capabilities.maxTextureSize)); setSoft(true);
+    this.bake(); setSoft(true);
   }
+  private bake() { this.world.bakeShadows(this.gl, Math.min(4096, this.gl.capabilities.maxTextureSize)); }
+  private lodge() { this.world.scene.add(this.fleet.shadows, this.fleet.wheels, this.sugar.mesh, this.silk.mesh, this.clutter.group); }
+  /** Does the world on screen still belong to an older course? */
+  get stale() { return this.world.course !== TRACK; }
+  /** Build the course that is laid out now. Takes a moment. */
+  rebuild() { if (!this.stale) return; for (const k of this.karts) this.world.scene.remove(k.root); if (this.showKart) { this.world.scene.remove(this.showKart.root); this.showKart.dispose(); this.showKart = null; } this.world.dispose(); this.world = new World(); this.world.own(); this.lodge(); for (const k of this.karts) this.world.scene.add(k.root); this.bake(); setSoft(QUART[this.quality].soft); setMood(this.mood); this.introS = START_S + 10; }
   setQuality(q: Quality) { this.quality = q; this.scale = 1; setSoft(QUART[q].soft); this.sugar.budget = QUART[q].dust; this.resize(this.w, this.h); }
   resize(w: number, h: number) { this.w = w; this.h = h; const r = Math.min(window.devicePixelRatio || 1, QUART[this.quality].ratio) * this.scale; this.gl.setPixelRatio(r); this.gl.setSize(w, h, false); this.post.size(Math.round(w * r), Math.round(h * r)); this.cam.aspect = w / h; }
   /** Little portraits of everyone, drawn once by the same renderer. */
@@ -42,6 +48,7 @@ export class Stage {
   }
 
   bind(r: Race) {
+    this.rebuild();
     for (const k of this.karts) { this.world.scene.remove(k.root); k.dispose(); }
     this.race = r; this.karts = r.cars.map((c) => { const k = new KartView(c.ch); this.world.scene.add(k.root); return k; }); this.hist = []; this.lag = this.slow = 0; this.pop.fill(-9999); this.murk = 0; this.swapFlash = 0;
     { const a = r.cars.map((_, i) => this.place(i)); this.hist.push(a, a); } this.mood = this.moodGoal = 0; this.snap();
@@ -51,7 +58,7 @@ export class Stage {
 
   private place(i: number): Pose3 {
     const k = this.race!.cars[i].k, road = k.path ? plank : main, f = road.frame(k.s, {} as Frame), lift = k.path ? 0 : rampLift(k.s), a = k.h + k.slip * 0.9, c = Math.cos(a), s = Math.sin(a), up = new V3(f.ux, f.uy, f.uz), ground = new V3(f.x + f.rx * k.lat, f.y + f.ry * k.lat, f.z + f.rz * k.lat).addScaledVector(up, lift);
-    const fw = new V3(f.tx * c + f.rx * s, f.ty * c + f.ry * s, f.tz * c + f.rz * s).normalize(); if (lift > 0.02) fw.y += 0.2; const x = new V3().crossVectors(up, fw).normalize(), z = new V3().crossVectors(x, up); if (this.race!.alone && i !== this.race!.me) ground.y -= 900; return { p: ground.clone().addScaledVector(up, k.y), q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, up, z)), up, ground, h: k.y };
+    const fw = new V3(f.tx * c + f.rx * s, f.ty * c + f.ry * s, f.tz * c + f.rz * s).normalize(); if (lift > 0.02) fw.y += 0.2; const x = new V3().crossVectors(up, fw).normalize(), z = new V3().crossVectors(x, up); if (this.race!.absent[i]) ground.y -= 900; return { p: ground.clone().addScaledVector(up, k.y), q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, up, z)), up, ground, h: k.y };
   }
   /** Call once after every tick. */
 ticked() { if (!this.race) return; this.hist.push(this.race.cars.map((_, i) => this.place(i))); if (this.hist.length > 48) this.hist.shift(); }
@@ -80,6 +87,8 @@ ticked() { if (!this.race) return; this.hist.push(this.race.cars.map((_, i) => t
       case 'bump': if (near(e.i)) { this.karts[e.i].squash(3); this.karts[e.j].squash(3); const a = at(e.i), b = at(e.j); for (let j = 0; j < 7; j++) S.add(1, (a.x + b.x) / 2, a.y + 0.9, (a.z + b.z) / 2, rnd(6), 2 + rnd(3), rnd(6), 0.35, 0.6, WHITE, { add: 0.5 }); if (e.i === me || e.j === me) this.shake = Math.max(this.shake, 0.22); } break;
       case 'land': if (near(e.i)) { this.karts[e.i].squash(Math.min(8, e.v * 0.42)); const p = at(e.i); for (let j = 0; j < 12; j++) { const a = (j / 12) * 6.28; S.add(4, p.x, p.y + 0.3, p.z, Math.cos(a) * 6, 1.4, Math.sin(a) * 6, 0.45, 0.8, WHITE, { grow: 0.9, drag: 3 }); } if (e.i === me) this.shake = Math.max(this.shake, Math.min(0.6, e.v / 28)); } break;
       case 'jump': this.karts[e.i].squash(-4); break;
+      case 'splash': if (near(e.i)) { const p = at(e.i), c = new THREE.Color('#6b2f14'); for (let j = 0; j < 26; j++) S.add(j % 4 ? 0 : 5, p.x + rnd(1.4), p.y + 1.4 + rnd(1), p.z + rnd(1.4), rnd(8), 2 + Math.random() * 6, rnd(8), 0.55, 0.5 + Math.random() * 0.5, c, { g: 15 }); this.karts[e.i].squash(8); if (e.i === me) this.shake = 0.5; } break;
+      case 'jet': if (near(e.i)) { const p = at(e.i); for (let j = 0; j < 26; j++) S.add(j % 3 ? 0 : 2, p.x + rnd(1.6), p.y + rnd(0.6), p.z + rnd(1.6), rnd(5), 6 + Math.random() * 9, rnd(5), 0.7, 0.35 + Math.random() * 0.5, j % 2 ? MINT : WHITE, { g: 12 }); this.karts[e.i].squash(-9); this.karts[e.i].cheer = 1; if (e.i === me) this.pull = Math.max(this.pull, 0.8); } break;
       case 'use': this.karts[e.i].squash(3); this.karts[e.i].cheer = 0.4; if (e.what === 24) this.karts[e.i].squash(4); break;
       case 'pass': this.karts[e.i].cheer = 1; if (e.j !== undefined && this.karts[e.j]?.ch === 2) this.karts[e.j].hit = Math.max(this.karts[e.j].hit, 0.7); break;
       case 'gone': break;
@@ -96,6 +105,7 @@ ticked() { if (!this.race) return; this.hist.push(this.race.cars.map((_, i) => t
     this.mood += Math.max(-dt / 2, Math.min(dt / 2, this.moodGoal - this.mood)); setMood(this.mood); env.uFlash.value *= Math.exp(-dt * 9); env.uPulse.value = Math.max(0, Math.sin(this.time * 7.3)) ** 4;
     if (this.slow > 0) { this.slow -= dt; this.lag = Math.min(40, this.lag + dt * 60 * 0.68); } else this.lag = Math.max(0, this.lag - dt * 60 * 0.3); if (r) this.cars(r, dt, alpha, me);
     this.world.setJars((i) => { const d = this.time - this.pop[i]; return d < 0.95 ? 0 : d < 1.25 ? (d - 0.95) / 0.3 : 1; }, this.cam.position);
+    if (r) { const now = r.now + alpha, e = this.cam.position; this.world.act(now); for (const j of JETS) if (jetUp(j, now) > 0.5 && Math.random() < 0.5) { const p = main.point(j.s, j.lat); if ((p[0] - e.x) ** 2 + (p[2] - e.z) ** 2 < 9000) this.sugar.add(0, p[0] + rnd(1.6), p[1] + 9 + rnd(1.5), p[2] + rnd(1.6), rnd(6), 4 + rnd(2), rnd(6), 0.7, 0.5 + Math.random() * 0.4, WHITE, { g: 13 }); } for (const f of FALLS) for (const s of [-1, 1]) if (fallDown(f, s, now) > 0.95 && Math.random() < 0.4) { const p = main.point(f.s, s * 4.1 + rnd(3.4), 0.3); if ((p[0] - e.x) ** 2 + (p[2] - e.z) ** 2 < 6000) this.sugar.add(4, p[0], p[1], p[2], rnd(3), 2 + Math.random() * 2, rnd(3), 0.5, 1.1, new THREE.Color('#c08a5a'), { grow: 0.6 }); } }
     this.sugar.update(dt); this.camera(dt, me); if (quick) return; this.world.update(this.cam, QUART[this.quality].far, this.cutFrame);
     const m = this.over.material as THREE.ShaderMaterial; m.uniforms.uL.value = this.lines; m.uniforms.uA.value = this.cam.aspect; this.gl.info.reset();
     if (QUART[this.quality].bloom) this.post.render(this.world.scene, this.cam, env.uNight.value); else { this.gl.setRenderTarget(null); this.gl.render(this.world.scene, this.cam); }
@@ -107,12 +117,12 @@ ticked() { if (!this.race) return; this.hist.push(this.race.cars.map((_, i) => t
     for (let i = 0; i < 8; i++) {
       const c = r.cars[i], k = this.karts[i], b = B[i], a = A[i].p.distanceToSquared(b.p) > 90 ? b : A[i], v = k.root; v.position.lerpVectors(a.p, b.p, alpha); v.quaternion.slerpQuaternions(a.q, b.q, alpha); const spin = c.r.dtor_spin, up = b.up; let yaw = 0, happy = 0, sad = 0;
       if (spin > 0 && !podium) { const u = 1 - spin / (c.slip ? 48 : 60), e = 1 - (1 - u) ** 2; yaw = c.slip ? Math.sin(u * 14) * 0.9 * (1 - u) : e * Math.PI * 4 * this.spinSeed[i]; }
-      if (podium) { const pl = this.podium.indexOf(i); happy = pl === 0 ? 1 : pl === 1 ? 0.55 : pl === 2 ? 0.35 : 0; sad = pl > 5 ? 0.4 : 0; this.stand(v, pl); }
+      if (podium && !r.absent[i]) { const pl = this.podium.indexOf(i); happy = pl === 0 ? 1 : pl === 1 ? 0.55 : pl === 2 ? 0.35 : 0; sad = pl > 5 ? 0.4 : 0; this.stand(v, pl); }
       v.visible = this.shot.kind !== 'show' && (i === me || podium || v.position.distanceToSquared(this.cam.position) > 4); k.tint.uFade.value = i === me || podium || (this.shot.kind !== 'chase' && this.shot.kind !== 'intro') ? 1 : Math.max(0, Math.min(1, (v.position.distanceTo(this.cam.position) - 3.4) / 2.6));
       if (yaw) v.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), yaw));
       const speed = podium ? 0 : c.k.v, drift = podium ? 0 : c.k.drift, d2 = v.position.distanceToSquared(this.cam.position); k.detail(i !== me && d2 > 420 ? 1 : 0);
       k.update({ slip: podium ? 0 : c.k.slip, steer: podium ? 0 : c.k.steer, y: c.k.y, speed, drift, spin, cloud: c.r.dtor_cloud > 0, boost: !podium && c.r.dtor_boost > 0, lap: c.p.dtor_lap + (c.finish >= 0 ? -3 : 0), pitch: c.k.y > 0.1 ? -Math.min(0.28, c.k.vy * 0.022) : 0, happy, sad, dip: c.input.drift || c.k.hop > 0 ? 1 : 0 }, dt);
-      const g = b.ground.clone().lerpVectors(a.ground, b.ground, alpha); if (podium) g.copy(v.position); this.fleet.set(i, k, g, up, podium ? 0 : c.k.y);
+      const g = b.ground.clone().lerpVectors(a.ground, b.ground, alpha); if (podium && !r.absent[i]) g.copy(v.position); this.fleet.set(i, k, g, up, podium ? 0 : c.k.y);
       // golden glow while boosting, grape mist when clouded
       const gl = k.tint.uGlow.value, boost = c.r.dtor_boost > 0; if (c.r.dtor_cloud > 0) gl.set(1, 0.55, 0.8, 0.5); else if (boost) gl.set(1, 0.72, 0.2, 0.34); else gl.w *= 0.9; if (c.r.dtor_immune > 0 && spin === 0) gl.set(1, 1, 1, 0.25 + 0.25 * Math.sin(this.time * 24));
       const sd = new V3(1, 0, 0).applyQuaternion(v.quaternion), fw = new V3(0, 0, 1).applyQuaternion(v.quaternion), t = tier(c.r.dtor_drift), rear = v.position.clone().addScaledVector(fw, -1.1), lw = rear.clone().addScaledVector(sd, 0.95), rw = rear.clone().addScaledVector(sd, -0.95), slide = !podium && !!c.k.drift && c.k.y < 0.3;
@@ -152,7 +162,7 @@ ticked() { if (!this.race) return; this.hist.push(this.race.cars.map((_, i) => t
       if (u < 5.2) { const S0 = this.introS, s0 = S0 + 12 * u, p = main.point(s0, 6.3 - 0.5 * u, 0.75 + u * 0.16), q = main.point(s0 - 22 + u * u * 3.2, -0.6, 1.4); this.cp.set(...p); this.cl.lerp(new V3(...q), cut ? 1 : 1 - Math.exp(-dt * 7)); goalFov = 66; roll = Math.sin(u) * 0.05; }
       else { const n = Math.floor((u - 5.2) / 7), w = (u - 5.2) % 7, c = n % 4; if (w < dt * 1.5) this.cutFrame = true;
         if (c === 0) { const p = main.point(lead.s + 11 - w * 1.0, Math.sin(w * 0.5) * 4 - 1, 1.3 + w * 0.12), q = main.point(lead.s - 5, 0, 1); this.cp.set(...p); this.cl.set(...q); goalFov = 62; }
-        else if (c === 1) { const an = this.time * 0.11 + 2.2; this.cp.set(-18 + Math.cos(an) * 165, 92, 14 + Math.sin(an) * 165); this.cl.set(-18, 46, 14); goalFov = 48; }
+        else if (c === 1) { const an = this.time * 0.11 + 2.2; const C = [[-18, 14, 46, 165], [20, 5, 20, 205], [-10, -10, 38, 200]][TRACK]; this.cp.set(C[0] + Math.cos(an) * C[3], 98, C[1] + Math.sin(an) * C[3]); this.cl.set(C[0], C[2], C[1]); goalFov = 48; }
         else if (c === 2) { const p = main.point(mid.s - 9, 5.5, 2.2), q = main.point(mid.s + 10, -1, 1); this.cp.set(...p); this.cl.set(...q); goalFov = 72; }
         else { const f = main.frame(mid.s, {} as Frame); this.cp.set(f.x + f.rx * 24 - f.tx * 10, f.y + 8, f.z + f.rz * 24 - f.tz * 10); this.cl.set(f.x + f.tx * 4, f.y + 1, f.z + f.tz * 4); goalFov = 44; } }
     }

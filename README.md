@@ -1,6 +1,6 @@
 # 糖霜漂漂 Candy Drift
 
-打开网页就能玩的 3D 甜点赛车：手机歪一歪就转弯，朋友点链接就能同场比赛。
+打开网页就能玩的 3D 甜点赛车：三张地图，单人或最多 8 位好友同场，手机倾斜转向，电脑用键盘。
 
 **开始玩：** https://jorjorrrrrr.github.io/candy-drift/
 
@@ -25,8 +25,8 @@ tools/deploy.sh     # 发布到 gh-pages 分支
 
 - `rules/Rules.dfy`：游戏规则，用 Dafny 证明；`src/rules/generated.js` 是转出来的，不要手改。
 - `src/sim/`：赛道、手感、电脑车手、一局比赛。手感数字都在 `kin.ts`。
-- `src/render/`、`src/audio/`：画面和声音全部由程序生成，没有外部图片、模型或音档。
+- `src/render/`、`src/audio/`：画面和声音全部由程序生成，没有外部图片、模型或音档（`public/maps` 是从游戏里拍下来的地图缩图）。
 - `src/net/`、`src/session.ts`：好友房间。玩家之间直接连线，没有中转服务器，不会产生费用。
-- `src/ui/strings.ts`：所有界面文字和英文名都在这一个档案。
+- `src/ui/strings.ts`：界面文字和英文名；游戏说明在 `src/ui/help.ts`。
 
 规格书在 `SPEC.md`。用到的开源套件见 `LICENSES.md`。

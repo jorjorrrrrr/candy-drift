@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { World } from '../src/render/world';
 import { env, setMood } from '../src/render/candy';
-import { main, START_S } from '../src/sim/track';
+import { main, START_S, useTrack } from '../src/sim/track';
+useTrack(Number(new URLSearchParams(location.search).get('t') ?? 0));
 const cv = document.querySelector('canvas')!, gl = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true }); gl.outputColorSpace = THREE.LinearSRGBColorSpace;
 let t0 = performance.now(); const w = new World(); const t1 = performance.now(); w.bakeShadows(gl, 4096); console.log('world ms', (t1 - t0) | 0, 'bake', (performance.now() - t1) | 0);
 (window as any).shot = (o: any) => {
   gl.setSize(o.w || 960, o.h || 444); const cam = new THREE.PerspectiveCamera(o.fov || 60, (o.w || 960) / (o.h || 444), 0.3, 1400); setMood(o.mood || 0); env.uTime.value = 3;
   if (o.pos) { cam.position.set(...(o.pos as [number, number, number])); cam.lookAt(...(o.at as [number, number, number])); }
   else { const s = START_S + o.s, p = main.point(s, o.lat || 0, o.up || 3.1), q = main.point(s + 16, (o.lat || 0) * 0.6, 1.4); cam.position.set(...p); cam.lookAt(...q); }
-  cam.updateMatrixWorld(); w.update(cam, 1, true); gl.info.reset(); gl.render(w.scene, cam); return { calls: gl.info.render.calls, tris: gl.info.render.triangles, img: cv.toDataURL('image/jpeg', 0.9) };
+  cam.updateMatrixWorld(); w.act(o.now ?? 40); w.update(cam, 1, true); gl.info.reset(); gl.render(w.scene, cam); return { calls: gl.info.render.calls, tris: gl.info.render.triangles, img: cv.toDataURL('image/jpeg', 0.9) };
 };
 (window as any).ready = true;
 

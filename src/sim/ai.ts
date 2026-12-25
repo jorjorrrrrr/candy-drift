@@ -1,6 +1,6 @@
 // The computer drivers. They use the same car and the same controls as you;
 // only how well they drift and how tidy their line is changes.
-import { main, plank, HALF, PLANK_A, PLANK_SIDE, PADS, JAR_ROWS, jarLat, JARS_PER_ROW } from './track';
+import { main, plank, HALF, PLANK_A, PLANK_SIDE, PADS, JAR_ROWS, jarLat, JARS_PER_ROW, FALLS, fallSide, BELTS, ICE, within } from './track';
 import { mainS, TOP, type Input, type Kin } from './kin';
 import { tier } from '../rules';
 
@@ -22,18 +22,23 @@ export function think(b: Brain, k: Kin, drift: number, level: number, clouded: b
     if (b.plank && toPlank < 60) want = PLANK_SIDE * (HALF - 1);
     if (toPlank > 100) b.plank = b.plank && toPlank > main.length - 40;
     if (b.plank && toPlank > main.length - 14) want = PLANK_SIDE * HALF;
+    for (const f of FALLS) { const d = main.wrap(f.s - ms); if (d < 62) { const side = fallSide(f, now + (d / Math.max(12, k.v)) * 60 + (level === 1 ? 26 * Math.sin(b.wobble + now * 0.01) : 0)); want = -side * 4.3; } }
+    for (const z of BELTS) if (within(ms, z.s - 6, z.len + 6)) want -= Math.sign(z.push) * 2.2;
     for (const a of avoid) { const d = main.wrap(a.s - ms); if (d < 32 && Math.abs(a.lat - k.lat) < 2.6 && level > 1) want = a.lat > 0 ? a.lat - 4 : a.lat + 4; }
   }
   const sloppy = (level === 3 ? 0.12 : level === 2 ? 0.5 : 1.1) * Math.sin(now * 0.021 + b.wobble) + (clouded ? 3.4 * Math.sin(now * 0.05 + b.wobble) : 0);
-  const heading = Math.atan2(want + sloppy - k.lat, look * 1.15);
-  const need = kAhead * k.v * 0.62 + kNow * k.v * 0.38 + (heading - k.h) * 3.1;
+  // going for the plank: straight on where the road turns away
+  const near = b.plank && !k.path ? main.wrap(PLANK_A - ms) : -1, past = near > main.length - 16, off = past || (near >= 0 && near < look), kA = off ? (past ? 0 : kNow) : kAhead, kN = past ? kNow * 0.5 : kNow;
+  const heading = Math.atan2(want + sloppy - k.lat, look * (off || (near >= 0 && near < 60) ? 0.7 : 1.15));
+  const icy = !k.path && ICE.some((z) => within(ms, z.s, z.len)), need = kA * k.v * 0.62 + kN * k.v * 0.38 + (heading - (icy ? k.slide * 0.55 + k.h * 0.45 : k.h)) * (icy ? 2.3 : 3.1);
   // drift when the corner is long and tight enough
   const bend = (Math.abs(kNow) + Math.abs(kAhead)) / 2, same = kNow * kAhead > 0;
   let hold = !!k.drift;
-  if (!hold) hold = !k.path && same && bend > (level === 1 ? 0.019 : 0.0135) && k.v > TOP * 0.55 && !clouded && Math.abs(k.steer) > 0.1 && Math.sign(k.steer) === Math.sign(kAhead) && Math.abs(k.lat + Math.sign(kAhead) * 1.5) < HALF - 1;
+  if (!hold) hold = !k.path && !(near >= 0 && (near < 45 || past)) && same && bend > (level === 1 ? 0.019 : 0.0135) && k.v > TOP * 0.55 && !clouded && Math.abs(k.steer) > 0.1 && Math.sign(k.steer) === Math.sign(kAhead) && Math.abs(k.lat + Math.sign(kAhead) * 1.5) < HALF - 1;
   else {
     const goal = Math.min(3, level), done = tier(drift) >= goal, straight = kAhead * k.drift < 0.003 && kFar * k.drift < 0.006;
     if (done && bend < 0.02) hold = false;
+    if (kAhead * k.drift < -0.009) hold = false; // the road bends the other way now
     if (straight && (tier(drift) > 0 || Math.abs(k.h) > 0.5)) hold = false;
     if (k.lat * k.drift > HALF - 2.4 && k.h * k.drift > 0.1) hold = false;
   }

@@ -1,13 +1,10 @@
-// Strawberry Cake Mountain: one closed road that winds up round a layer cake
-// and swoops back down over the milk sea. Cars live in road coordinates:
-// s = how far along, lat = how far right of the middle.
+// Three courses. Only one is in use at a time; useTrack() swaps every exported
+// value at once. Cars live in road coordinates: s = how far along, lat = how
+// far right of the middle.
 export type V3 = [number, number, number];
 
-const rad = (d: number) => (d * Math.PI) / 180;
-const polar = (deg: number, r: number, y: number): V3 => [r * Math.cos(rad(deg)), y, r * Math.sin(rad(deg))];
-
-/** Control points of the main road, in driving order. */
-export const MAIN_POINTS: V3[] = [
+/** Strawberry Cake Mountain: winds up round a layer cake, swoops down over the milk sea. */
+const CAKE: V3[] = [
   [-92, 5, 192], [-40, 5, 194], [20, 5, 194], [78, 5, 190],            // the shore road
   [128, 5.4, 170], [158, 6.5, 128],                                     // long left-hander
   [150, 8.5, 82], [170, 11, 38],                                        // esses along the shore
@@ -20,6 +17,26 @@ export const MAIN_POINTS: V3[] = [
   [-108, 57, -72], [-172, 51, -66], [-214, 44, -20],                    // leap off the cake
   [-204, 38, 36], [-168, 33, 74], [-178, 27, 120],                      // swooping bridge
   [-206, 21, 156], [-226, 15, 192], [-206, 9, 226], [-168, 6, 230], [-130, 5, 208],
+];
+/** Chocolate Factory: a figure of eight that leaps over itself, past belts and falling chocolate. */
+const CHOCO: V3[] = [
+  [170, 17, -150], [100, 16, -154], [40, 16, -152], [-20, 15.5, -138],  // the start, facing the sun
+  [-70, 14.5, -96], [-102, 13.5, -38], [-128, 12, 24], [-146, 11, 88],  // down the long diagonal, under the bridge
+  [-196, 11.5, 126], [-250, 14, 104], [-272, 17.5, 44], [-252, 21, -14],// the right-hand loop, climbing
+  [-268, 24, -74], [-236, 27, -128], [-178, 29, -150], [-122, 30.5, -130],
+  [-74, 31.5, -88], [-24, 32, -40], [26, 32, 4], [70, 31, 52],          // over the top
+  [84, 29, 110], [120, 26, 158], [182, 23, 172], [236, 20.5, 138],      // the left-hand loop, behind the great fall
+  [250, 19, 78], [222, 18.5, 22], [240, 18, -38], [234, 17.5, -102], [208, 17.2, -138],
+];
+/** Ice Cream Mountain: hairpins up the scoops, then a long slippery ride down past the soda springs. */
+const SNOW: V3[] = [
+  [120, 10, -172], [50, 10, -174], [-20, 10.5, -172], [-92, 12.5, -171],
+  [-141, 15, -165], [-171, 19, -132], [-142, 22.5, -101], [-84, 26, -92], // first hairpin
+  [-14, 29, -98], [48, 32.5, -93], [89, 35, -84], [112, 38, -51], [93, 41, -18],     // second hairpin, the other way
+  [54, 43.5, -8], [-8, 46, -14], [-72, 48.5, -8], [-132, 51, -18],        // the leap at the sunset
+  [-180, 53, 8], [-192, 54.5, 56], [-156, 54.5, 98], [-96, 52, 108],    // round the summit
+  [-36, 46, 96], [24, 39.5, 110], [84, 33, 98], [144, 27, 110],         // the slippery ride
+  [198, 20.5, 88], [226, 15.5, 34], [204, 12.5, -24], [216, 10.8, -84], [202, 10, -138], [166, 10, -168],
 ];
 /** The wafer plank: shorter, narrow, and nothing stops you falling off. */
 export const HALF = 8, PLANK_HALF = 3.1;
@@ -98,37 +115,58 @@ export class Road {
   }
 }
 
-export const main = new Road(MAIN_POINTS, true);
-export const L = main.length;
-
-const near = (x: number, z: number, y: number) => { let b = 0, bd = 1e9; for (let s = 0; s < L; s++) { const f = main.frame(s), d = (f.x - x) ** 2 + (f.z - z) ** 2 + (f.y - y) ** 2 * 4; if (d < bd) { bd = d; b = s; } } return b; };
-/** Where the wafer plank leaves the road and joins it again. */
-export const PLANK_A = near(-178, 120, 27) + 4, PLANK_B = near(-168, 230, 6) + 24;
-export const PLANK_SIDE = -1; // it leaves on the left
-const pa = main.point(PLANK_A, PLANK_SIDE * (HALF - 3)), pb = main.point(PLANK_B, PLANK_SIDE * (HALF - 3.5));
-const fa = main.frame(PLANK_A), fb = main.frame(PLANK_B);
-// one smooth left-hand sweep: easy to read, but there is nothing to lean on
-const chord = Math.hypot(pb[0] - pa[0], pb[2] - pa[2]), pull = chord * 1.15, IN = 0.72, ex = fb.tx * Math.cos(IN) + fb.rx * Math.sin(IN), ez = fb.tz * Math.cos(IN) + fb.rz * Math.sin(IN);
-export const plank = new Road(Array.from({ length: 13 }, (_, i): V3 => {
-  const t = i / 12, a = 2 * t ** 3 - 3 * t ** 2 + 1, b = t ** 3 - 2 * t ** 2 + t, c = -2 * t ** 3 + 3 * t ** 2, d = t ** 3 - t ** 2;
-  return [a * pa[0] + b * fa.tx * pull + c * pb[0] + d * ex * pull, pa[1] + (pb[1] - pa[1]) * (t * 0.75 + 0.25 * t * t * (3 - 2 * t)), a * pa[2] + b * fa.tz * pull + c * pb[2] + d * ez * pull];
-}), false, 1, 0.8);
-
 export interface Pad { s: number; lat: number; len: number; half: number }
-export const PADS: Pad[] = [
-  { s: near(158, 128, 6.5) + 16, lat: 5.4, len: 11, half: 1.9 },   // outside of the first corner's exit
-  { s: near(-124, -98, 29) + 2, lat: 5.6, len: 11, half: 1.8 },    // hugging the outer edge round the back
-  { s: near(-214, -20, 44) + 6, lat: -5.6, len: 11, half: 1.8 },   // on the bridge, right at the edge
+/** A belt that carries you sideways: push is metres a second to the right. */
+export interface Belt { s: number; len: number; push: number }
+/** Two curtains of chocolate side by side; one is always open. */
+export interface Fall { s: number; every: number }
+/** A soda spring: throws whoever stands on it into the air. */
+export interface Jet { s: number; lat: number; every: number; at: number }
+export interface Ice { s: number; len: number }
+interface Plan { points: V3[]; bridge?: [V3, V3]; start: V3; plank: [V3, number, V3, number, -1 | 1, number]; pads: [V3, number, number][]; rows: [V3, number][]; ramp: [V3, number]; belts: [V3, number, number][]; falls: [V3, number, number][]; jets: [V3, number, number][]; ice: [V3, number, number][] }
+const PLANS: Plan[] = [
+  { points: CAKE, start: [14, 24, -149], plank: [[-178, 27, 120], 4, [-168, 6, 230], 24, -1, 0.72], pads: [[[158, 6.5, 128], 16, 5.4], [[-124, 29, -98], 2, 5.6], [[-214, 44, -20], 6, -5.6]], rows: [[[-40, 5, 194], 0], [[176, 13.5, -14], 0], [[-134, 34.5, 6], 6], [[56, 54, -42], 10]], ramp: [[-108, 57, -72], 8], belts: [], falls: [], jets: [], ice: [] },
+  { points: CHOCO, bridge: [[-160, 29.6, -148], [44, 31.8, 22]], start: [62, 16, -153], plank: [[-253, 20.8, -8], 0, [-156, 29.5, -147], 0, 1, 0.5], pads: [[[-250, 14, 104], 4, -5.6], [[236, 20.5, 138], 4, 5.6], [[234, 17.5, -102], -4, 5.5]], rows: [[[-102, 13.5, -38], 0], [[-262, 22.6, -44], 0], [[48, 31.6, 27], 0], [[222, 18.5, 22], 0]], ramp: [[-116, 30.7, -125], 0], belts: [[[-14, 32, -31], 36, 4.4], [[-226, 27.4, -134], 32, -4.4]], falls: [[[-40, 15.2, -124], 0, 230], [[132, 25.4, 165], 0, 190]], jets: [], ice: [] },
+  { points: SNOW, start: [30, 10, -174], plank: [[92, 32, 98], 0, [204, 12.5, -24], 6, -1, 0.5], pads: [[[-171, 19, -132], 6, 5.6], [[112, 38, -51], 4, -5.6], [[-156, 54.5, 98], 4, 5.6]], rows: [[[-84, 26, -92], 0], [[54, 43.5, -8], 0], [[-96, 52, 108], 0], [[216, 10.8, -84], 0]], ramp: [[8, 45.3, -13], 0], belts: [], falls: [], jets: [[[0, 42, 104], -3.6, 210], [[24, 39.5, 110], 3.6, 210], [[226, 15.5, 34], 0, 180]], ice: [[[-40, 27.6, -94], 74, 0], [[-20, 44.5, 98], 92, 0], [[212, 13.5, 0], 60, 0]] },
 ];
-export const JAR_ROWS = [near(-40, 194, 5), near(176, -14, 13.5), near(-134, 6, 34.5) + 6, near(56, -42, 54) + 10];
-/** Towards the sunset (and, later, the moon). It never moves. */
-export const SUN: V3 = [-0.93, 0.36, -0.06];
+export const TRACKS = PLANS.length;
 export const JARS_PER_ROW = 8;
 export const jarLat = (i: number) => -6.4 + (12.8 / 7) * i;
-/** A jam ramp across the whole road: everybody flies. */
-export const RAMP = { s: near(-108, -72, 57) + 8, len: 9, rise: 1.9 };
+/** Towards the sunset (and, later, the moon). It never moves. */
+export const SUN: V3 = [-0.93, 0.36, -0.06];
+
+function build(id: number) {
+  const p = PLANS[id], main = new Road(p.points, true), L = main.length;
+  const near = ([x, y, z]: V3) => { let b = 0, bd = 1e9; for (let s = 0; s < L; s++) { const f = main.frame(s), d = (f.x - x) ** 2 + (f.z - z) ** 2 + (f.y - y) ** 2 * 4; if (d < bd) { bd = d; b = s; } } return b; };
+  // where the wafer plank leaves the road and joins it again
+  const [va, da, vb, db, side, IN] = p.plank, A = near(va) + da, B = near(vb) + db, pa = main.point(A, side * (HALF - 3)), pb = main.point(B, side * (HALF - 3.5)), fa = main.frame(A), fb = main.frame(B);
+  // one smooth sweep: easy to read, but there is nothing to lean on
+  const chord = Math.hypot(pb[0] - pa[0], pb[2] - pa[2]), pull = chord * 1.15, ex = fb.tx * Math.cos(IN) - side * fb.rx * Math.sin(IN), ez = fb.tz * Math.cos(IN) - side * fb.rz * Math.sin(IN);
+  const plank = new Road(Array.from({ length: 13 }, (_, i): V3 => {
+    const t = i / 12, a = 2 * t ** 3 - 3 * t ** 2 + 1, b = t ** 3 - 2 * t ** 2 + t, c = -2 * t ** 3 + 3 * t ** 2, d = t ** 3 - t ** 2;
+    return [a * pa[0] + b * fa.tx * pull + c * pb[0] + d * ex * pull, pa[1] + (pb[1] - pa[1]) * (t * 0.75 + 0.25 * t * t * (3 - 2 * t)), a * pa[2] + b * fa.tz * pull + c * pb[2] + d * ez * pull];
+  }), false, 1, 0.8);
+  return { main, L, plank, A, B, side, bridge: p.bridge ? [near(p.bridge[0]), near(p.bridge[1])] as [number, number] : null, start: near(p.start), pads: p.pads.map(([v, o, lat]): Pad => ({ s: near(v) + o, lat, len: 11, half: 1.85 })), rows: p.rows.map(([v, o]) => near(v) + o), ramp: { s: near(p.ramp[0]) + p.ramp[1], len: 9, rise: 1.9 },
+    belts: p.belts.map(([v, len, push]): Belt => ({ s: near(v), len, push })), falls: p.falls.map(([v, o, every]): Fall => ({ s: near(v) + o, every })), jets: p.jets.map(([v, lat, every], i): Jet => ({ s: near(v), lat, every, at: i * 90 })), ice: p.ice.map(([v, len]): Ice => ({ s: near(v), len })) };
+}
+const made: ReturnType<typeof build>[] = [];
+/** Which course is laid out now, and everything about it. */
+export let TRACK = -1, main: Road, plank: Road, L = 0, PLANK_A = 0, PLANK_B = 0, PLANK_SIDE: -1 | 1 = -1, START_S = 0, PADS: Pad[] = [], JAR_ROWS: number[] = [], RAMP = { s: 0, len: 9, rise: 1.9 }, BELTS: Belt[] = [], FALLS: Fall[] = [], JETS: Jet[] = [], ICE: Ice[] = [], /** the stretch that stands on pillars */ BRIDGE: [number, number] | null = null;
+export function useTrack(id: number) {
+  if (!PLANS[id]) id = 0; if (id === TRACK) return; const m = (made[id] ??= build(id)); TRACK = id; main = m.main; plank = m.plank; L = m.L; PLANK_A = m.A; PLANK_B = m.B; PLANK_SIDE = m.side; START_S = m.start; PADS = m.pads; JAR_ROWS = m.rows; RAMP = m.ramp; BELTS = m.belts; FALLS = m.falls; JETS = m.jets; ICE = m.ice; BRIDGE = m.bridge;
+}
+useTrack(0);
 /** Grid places: two by two behind the line. */
-export const START_S = near(14, -149, 24);
 export const gridSlot = (i: number) => ({ s: main.wrap(START_S - 7 - Math.floor(i / 2) * 6.2 - (i % 2) * 3.1), lat: i % 2 ? 3.1 : -3.1 });
 /** Distance round the lap, counted from the finish line. */
 export const fromLine = (s: number) => main.wrap(s - START_S);
+const turn = (now: number, every: number) => (((now + 100000 * every) % (2 * every)) / every);
+/** Which side is blocked now: -1 left, 1 right. */
+export const fallSide = (f: Fall, now: number): -1 | 1 => (turn(now, f.every) < 1 ? -1 : 1);
+/** 0..1: how far a curtain has come down on that side, with a trickle first as a warning. */
+export const fallDown = (f: Fall, side: number, now: number) => { const t = turn(now, f.every), mine = side < 0 ? t < 1 : t >= 1, u = t % 1; return mine ? Math.min(1, u * f.every / 12) : 1 - Math.min(1, u * f.every / 14); };
+export const fallSoon = (f: Fall, side: number, now: number) => fallSide(f, now) !== side && turn(now, f.every) % 1 > 1 - 60 / f.every;
+/** 0..1: how high the spring stands. It bubbles for a second before it blows. */
+export const jetUp = (j: Jet, now: number) => { const u = (((now + j.at + 100000 * j.every) % j.every)); return u < 70 ? Math.min(1, u / 6) * Math.min(1, (70 - u) / 14) : 0; };
+export const jetSoon = (j: Jet, now: number) => ((now + j.at + 100000 * j.every) % j.every) > j.every - 60;
+export const within = (s: number, from: number, len: number) => main.wrap(s - from) < len;

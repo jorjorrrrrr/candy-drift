@@ -19,10 +19,14 @@ const run = (seed: number, drive: 'none' | 'ai', gentle: boolean) => {
   }
   return { r, seen, worst, leadSwaps };
 };
-import { main } from '../src/sim/track';
+import { main, TRACKS, useTrack } from '../src/sim/track';
 function beginner(r: Race) { const k = r.cars[0].k, a = main.curve(k.s + 14); return { steer: Math.max(-1, Math.min(1, a * 22 - k.lat * 0.07 - k.h * 2)), gas: r.now > 5, drift: false }; }
 const info = (n: string, o: ReturnType<typeof run>) => console.log(n, 'me', o.r.cars[0].place, 'times', o.r.order.map((i) => o.r.cars[i].finish < 0 ? '--' : (o.r.cars[i].finish / 60).toFixed(1)).join(' '), 'worst gap', o.worst.toFixed(1), 'lead changes', o.leadSwaps, JSON.stringify(o.seen));
+const NAMES = ['cake', 'chocolate', 'snow'];
 describe('whole races', () => {
-  for (const s of [1, 2, 3]) it('computer drives seat 0, seed ' + s, () => { const o = run(s, 'ai', false); info('ai', o); expect(o.r.over).toBe(true); });
-  for (const s of [1, 2, 3, 4, 5]) it('a beginner who never drifts is never left alone, seed ' + s, () => { const o = run(s, 'none', true); info('beginner', o); expect(o.r.over).toBe(true); expect(o.worst).toBeLessThan(5); });
+  for (let k = 0; k < TRACKS; k++) {
+    for (const s of [1, 2, 3]) it(`${NAMES[k]}: computer drives seat 0, seed ${s}`, () => { useTrack(k); const o = run(s, 'ai', false); info(NAMES[k], o); expect(o.r.over).toBe(true); expect(o.r.cars[0].finish).toBeGreaterThan(0); });
+    for (const s of [1, 2, 3, 4, 5]) it(`${NAMES[k]}: a beginner who never drifts is never left alone, seed ${s}`, () => { useTrack(k); const o = run(s, 'none', true); info(NAMES[k] + ' beginner', o); expect(o.r.over).toBe(true); expect(o.worst).toBeLessThan(5); });
+    for (const n of [2, 3, 5, 7]) it(`${NAMES[k]}: only ${n} cars, empty seats stay empty`, () => { useTrack(k); const absent = perm.map((i) => i >= n), r = new Race({ chars: perm, grid: perm, ctrl: perm.map((i) => (i ? 'ai' : 'me')), seed: n, absent, me: 0 }); r.cars[0].auto = true; while (!r.over && r.now < 60 * 400) { r.tick(); for (const e of r.events.splice(0) as any[]) for (const q of e.t === 'swap' || e.t === 'swapoff' ? ['i', 'at'] : ['i', 'j', 'by']) if (typeof e[q] === 'number' && e[q] >= 0) expect(e[q], e.t + ' ' + q).toBeLessThan(n); expect(r.order.slice(0, n).every((i) => i < n)).toBe(true); expect(r.cars.slice(0, n).map((c) => c.place).sort()).toEqual(perm.slice(0, n).map((i) => i + 1)); } expect(r.over).toBe(true); });
+  }
 });

@@ -37,6 +37,7 @@ export const calmHit = (c: CarRules, ch: number): CarRules => R.CalmHit(c, ch);
 export const pickUp = (c: CarRules, ch: number, item: number): CarRules => R.PickUp(c, ch, item);
 export const calmDown = (c: CarRules, ch: number): CarRules => R.CalmDown(c, ch);
 export const chance = (rank: number, late: boolean, item: number): number => R.Chance(rank, late, item);
+export const fieldRank = (place: number, field: number): number => R.FieldRank(Math.max(1, Math.min(8, place)), Math.max(1, Math.min(8, field)));
 export const roll = (rank: number, late: boolean, r: number): number => R.Roll(rank, late, r);
 export const catchUp = (gap: number, boosting: boolean): number => R.CatchUp(Math.max(0, Math.min(1000000, Math.round(gap))), boosting);
 

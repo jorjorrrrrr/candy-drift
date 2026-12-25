@@ -1,6 +1,6 @@
 // Every sound is made here, from oscillators and noise. No files, no samples.
 import type { Ev, Race } from '../sim/race';
-import { main, plank } from '../sim/track';
+import { main, plank, TRACK } from '../sim/track';
 import { tier } from '../rules';
 type T = OscillatorType;
 const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
@@ -15,7 +15,7 @@ export class Sound {
   ctx: AudioContext | null = null; private out!: GainNode; private mus!: GainNode; private sfx!: GainNode; private lp!: BiquadFilterNode; private duck!: GainNode; private noiseBuf!: AudioBuffer; vol = { music: 0.6, sfx: 0.9 };
   private eng: { o: OscillatorNode; o2: OscillatorNode; lfo: OscillatorNode; g: GainNode; f: BiquadFilterNode; car: number }[] = []; private rust!: { g: GainNode; f: BiquadFilterNode }; private lastTier = 0; private wind!: GainNode;
   // music
-  private next = 0; private step = 0; private layer = -1; private bpm = 126; private key = 0; private playing = false; private muffled = false; private chainT = 0;
+  private next = 0; private step = 0; private layer = -1; private bpm = 126; private key = 0; private playing = false; private muffled = false; private chainT = 0; private place = 0;
   start() {
     if (this.ctx) { if (this.ctx.state !== 'running') void this.ctx.resume(); return; }
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext; if (!AC) return; const c = (this.ctx = new AC({ latencyHint: 'interactive' })); try { (navigator as unknown as { audioSession?: { type: string } }).audioSession!.type = 'playback'; } catch { /* only some iPhones have it */ }
@@ -64,6 +64,8 @@ export class Sound {
       case 'pass': if (mine) { this.tone(hz(83), 0.09, 0.12, { type: 'triangle' }); this.tone(hz(88), 0.12, 0.12, { at: 0.06, type: 'triangle' }); } break;
       case 'lap': if (mine && e.lap < 3) { this.quiet(1, 0.3); const s = e.lap === 2 ? [79, 79, 79, 84, 88, 91] : [76, 79, 84]; s.forEach((m, i) => this.tone(hz(m), 0.2, 0.26, { at: i * (e.lap === 2 ? 0.095 : 0.1), type: 'square', lp: 3800 })); } break;
       case 'finish': if (mine) { this.quiet(2, 0.2); [72, 76, 79, 84, 79, 84, 88, 91].forEach((m, i) => { this.tone(hz(m), 0.3, 0.24, { at: i * 0.1, type: 'triangle' }); this.tone(hz(m - 12), 0.26, 0.12, { at: i * 0.1, type: 'square', lp: 2400 }); }); this.noise(1.2, 0.16, { type: 'highpass', f: 6500, at: 0.7 }); setTimeout(() => this.cry(race.cars[me].ch, e.place <= 3), 850); } break;
+      case 'splash': if (mine) { this.quiet(0.4, 0.4); this.noise(0.42, 0.5, { type: 'lowpass', f: 1500, to: 260, a: 0.012 }); for (let i = 0; i < 4; i++) this.tone(260 - i * 34, 0.12, 0.26, { to: 110 + i * 20, at: 0.05 + i * 0.075 }); } break;
+      case 'jet': if (mine) { this.quiet(0.4, 0.4); this.noise(0.75, 0.42, { type: 'highpass', f: 1400, to: 7200, a: 0.02 }); this.tone(190, 0.6, 0.36, { to: 1250, type: 'triangle' }); } break;
       case 'gone': if (e.pop) this.noise(0.08, 0.12, { type: 'highpass', f: 1500 }); break;
     }
   }
@@ -79,7 +81,7 @@ export class Sound {
 
   // ------------------------------------------------------------ the music
   /** -1 silent, 0 menu, 1..3 one more layer every lap. */
-  music(layer: number) { if (layer === this.layer) return; this.layer = layer; this.bpm = layer === 3 ? 150 : layer === 0 ? 112 : 132; this.key = layer === 3 ? 2 : 0; if (layer >= 0 && !this.playing && this.ctx) { this.playing = true; this.next = this.ctx.currentTime + 0.05; this.step = 0; } if (layer < 0) this.playing = false; }
+  music(layer: number) { if (layer === this.layer) return; this.layer = layer; const place = layer > 0 ? TRACK : 0; this.place = place; this.bpm = (layer === 3 ? 150 : layer === 0 ? 112 : 132) + [0, -8, 6][place]; this.key = (layer === 3 ? 2 : 0) + [0, -5, 3][place]; if (layer >= 0 && !this.playing && this.ctx) { this.playing = true; this.next = this.ctx.currentTime + 0.05; this.step = 0; } if (layer < 0) this.playing = false; }
   /** Keep a little music queued ahead. */
   pump() {
     const c = this.ctx; if (!c || c.state !== 'running') return; if (this.layer >= 0 && !this.playing) { this.playing = true; this.next = c.currentTime + 0.05; } if (!this.playing) return; if (this.next < c.currentTime - 0.3) this.next = c.currentTime + 0.05;
@@ -88,7 +90,8 @@ export class Sound {
   private note(s: number, at: number) {
     at = Math.max(0, at); const bar = Math.floor(s / 16), q = s % 16, L = this.layer, k = this.key, B = this.mus, sec = Math.floor(bar / 8);
     const root = [53, 55, 52, 57, 53, 55, 48, 48, 50, 55, 52, 57, 53, 55, 60, 55][bar], minor = [0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0][bar], ch = [0, minor ? 3 : 4, 7, minor ? 10 : 11];
-    const pl = [0, 2, 1, 3, 2, 1, 3, 2][(s >> 1) % 8]; if (q % 2 === 0) this.tone(hz(root + 24 + ch[pl] + k), 0.17, L === 0 ? 0.1 : 0.062, { type: 'triangle', at, bus: B }); if (L === 0 && q === 0) for (const n of ch.slice(0, 3)) this.tone(hz(root + 12 + n), 1.7, 0.035, { type: 'sawtooth', lp: 900, a: 0.25, at, bus: B });
+    const pl = [[0, 2, 1, 3, 2, 1, 3, 2], [0, 0, 2, 0, 3, 0, 2, 1], [3, 2, 1, 0, 3, 1, 2, 0]][this.place][(s >> 1) % 8], up = [24, 12, 36][this.place]; if (q % 2 === 0) this.tone(hz(root + up + ch[pl] + k), this.place === 2 ? 0.34 : 0.17, L === 0 ? 0.1 : this.place === 1 ? 0.085 : 0.062, { type: this.place === 1 ? 'square' : this.place === 2 ? 'sine' : 'triangle', lp: this.place === 1 ? 1500 : undefined, at, bus: B });
+    if (this.place === 1 && L >= 1 && q % 8 === 6) { this.noise(0.05, 0.16, { f: 3200, q: 9, at, bus: B }); this.tone(1240, 0.05, 0.05, { type: 'square', lp: 3000, at, bus: B }); } if (this.place === 2 && L >= 1 && q % 4 === 2) this.noise(0.05, 0.055, { type: 'highpass', f: 9500, at, bus: B }); if (L === 0 && q === 0) for (const n of ch.slice(0, 3)) this.tone(hz(root + 12 + n), 1.7, 0.035, { type: 'sawtooth', lp: 900, a: 0.25, at, bus: B });
     if (L < 1) { if (q === 0 || q === 10) this.tone(hz(root - 12), 0.4, 0.17, { at, bus: B }); if (q % 8 === 4) this.noise(0.05, 0.06, { type: 'highpass', f: 7000, at, bus: B }); return; }
     if (q % 4 === 0) { this.tone(150, 0.16, 0.5, { to: 46, at, bus: B }); } if ([0, 3, 6, 8, 11, 14].includes(q)) this.tone(hz(root - 12 + (q === 14 ? 7 : q === 6 ? 12 : 0) + k), 0.17, 0.2, { type: 'square', lp: 620, at, bus: B });
     if (L >= 2) { if (q % 8 === 4) { this.noise(0.13, 0.24, { f: 1900, q: 0.8, at, bus: B }); } if (q % 2) this.noise(0.035, 0.09, { type: 'highpass', f: 8000, at, bus: B }); if ([2, 5, 8, 13].includes(q)) for (const n of ch) this.tone(hz(root + 12 + n + k), 0.11, 0.045, { type: 'sawtooth', lp: 2500, at, bus: B, det: 6 }); }
