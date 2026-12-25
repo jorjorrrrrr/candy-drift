@@ -27,7 +27,7 @@ const hexv = (h: string) => { const c = new THREE.Color(h); return [c.r, c.g, c.
 /** Things repeated many times; only those near and in front get drawn, and the far ones are cut more simply. */
 class Crowd {
   near!: THREE.InstancedMesh; away!: THREE.InstancedMesh; private all: { m: THREE.Matrix4; x: number; z: number; y: number; r: number; c?: THREE.Color }[] = [];
-  constructor(private readonly g: THREE.BufferGeometry, private readonly lo: THREE.BufferGeometry, private readonly mat: THREE.Material, private readonly far = 260, private readonly swap = 55) {}
+  constructor(private readonly g: THREE.BufferGeometry, private readonly lo: THREE.BufferGeometry, private readonly mat: THREE.Material, private readonly far = 260, private readonly swap = 46) {}
   put(x: number, y: number, z: number, ry: number, s: number | [number, number, number], c?: string, tilt = 0) { const o = new THREE.Object3D(); o.position.set(x, y, z); o.rotation.set(tilt, ry, tilt * 0.4, 'YXZ'); if (typeof s === 'number') o.scale.setScalar(s); else o.scale.set(...s); o.updateMatrix(); this.all.push({ m: o.matrix.clone(), x, y, z, r: 14, c: c ? new THREE.Color(c) : undefined }); return this; }
   seal() { const mk = (g: THREE.BufferGeometry) => { const m = new THREE.InstancedMesh(g, this.mat, Math.max(1, this.all.length)); m.frustumCulled = false; if (this.all[0]?.c) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.all.length * 3), 3); return m; }; this.near = mk(this.g); this.away = mk(this.lo); this.show(null); return [this.near, this.away]; }
   show(cam: THREE.PerspectiveCamera | null, cap = 1) {
@@ -137,7 +137,7 @@ export class World {
 
   private props() {
     const R = this.rnd, M = candy([]), SW = candy(['SWAY']), PS = candy(['SWAY', 'PAINT']), PM = candy(['PAINT']); const pick = <T,>(a: T[]) => a[Math.floor(R() * a.length)];
-    const mk = (f: (b: Build) => void, mat: THREE.Material = M, far = 260, swap = 55) => { const b = new Build(), q = new Build(); f(b); Build.q = 0.42; f(q); Build.q = 1; const c = new Crowd(b.done(), q.done(), mat, far, swap); this.crowds.push(c); return c; };
+    const mk = (f: (b: Build) => void, mat: THREE.Material = M, far = 240, swap = 46) => { const b = new Build(), q = new Build(); f(b); Build.q = 0.42; f(q); Build.q = 1; const c = new Crowd(b.done(), q.done(), mat, far, swap); this.crowds.push(c); return c; };
     const lolly = (a: string, b: string) => mk((g) => { void b; g.add(new THREE.CylinderGeometry(0.22, 0.26, 8, 8), '#fff6ea', SUGAR, { p: [0, 4, 0] }); g.ball(a, [0.95, 0.9, 0.55, 2], { p: [0, 9.6, 0], r: [Math.PI / 2, 0, 0], s: [2.9, 0.62, 2.9] }, 30, 9); g.torus('#fff6ea', [0.8, 0.6, 0.4], 2.82, 0.24, { p: [0, 9.6, 0] }, 6, 32); }, PS);
     const lol = [lolly('#ff3d78', '#fff1e6'), lolly('#35cfc0', '#fff6d8'), lolly('#9a6bff', '#ffd1ec'), lolly('#ff8a3d', '#fff0c2')];
     const fluff = (a: string, c2: string) => mk((g) => { // cotton candy trees, glowing when the sun is behind them
@@ -197,7 +197,10 @@ export class World {
     }
   }
   /** 1 = standing there, 0 = just smashed, in between = growing back. */
-  setJars(size: (i: number) => number) { const m = new THREE.Matrix4(), s = new THREE.Matrix4(); for (let i = 0; i < this.jarBase.length; i++) { const k = Math.max(0.0001, size(i)); m.copy(this.jarBase[i]).multiply(s.makeScale(k, k, k)); this.jars.setMatrixAt(i, m); this.jarBack.setMatrixAt(i, m); } this.jars.instanceMatrix.needsUpdate = this.jarBack.instanceMatrix.needsUpdate = true; }
+setJars(size: (i: number) => number, eye?: THREE.Vector3) {
+    const m = new THREE.Matrix4(), s = new THREE.Matrix4(); let n = 0; for (let i = 0; i < this.jarBase.length; i++) { const e = this.jarBase[i].elements; if (eye && (e[12] - eye.x) ** 2 + (e[14] - eye.z) ** 2 > 32000) continue; const k = size(i); if (k <= 0) continue; m.copy(this.jarBase[i]).multiply(s.makeScale(k, k, k)); this.jars.setMatrixAt(n, m); this.jarBack.setMatrixAt(n++, m); }
+    for (const j of [this.jars, this.jarBack]) { j.count = n; j.visible = n > 0; j.instanceMatrix.needsUpdate = true; }
+  }
 
   private makeSea() {
     const g = new THREE.RingGeometry(1, 900, 72, 26), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), r = Math.hypot(x, y), k = (r / 900) ** 1.6 * 900 / Math.max(r, 1e-6); p.setXYZ(i, x * k, 0, -y * k); }
@@ -217,7 +220,7 @@ export class World {
   private makeSky() {
     const m = new THREE.ShaderMaterial({ uniforms: env as never, side: THREE.BackSide, depthWrite: false, vertexShader: `varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}`,
       fragmentShader: `precision highp float;varying vec3 d;${SKY}
-      float fbm(vec2 p){return noise(p)*.55+noise(p*2.1+3.)*.28+noise(p*4.3+7.)*.17;}
+      float fbm(vec2 p){mat2 m=mat2(.80,.60,-.60,.80);p=m*p;float a=noise(p)*.5;p=m*m*p*2.03+3.;a+=noise(p)*.29;p=m*p*2.1+7.;return a+noise(p)*.21;}
       void main(){vec3 v=normalize(d);vec3 c=skyBase(v);float s=dot(v,uSun);
       // sun, later a biscuit moon with a bite out of it
       vec3 rt=normalize(cross(uSun,vec3(0.,1.,0.))),up=cross(rt,uSun);vec2 q=vec2(dot(v,rt),dot(v,up))/.075;float r=length(q);if(s>0.){float dk=smoothstep(1.,.93,r);
@@ -226,7 +229,7 @@ export class World {
        float n=smoothstep(.35,.95,uNight);c=mix(c,mix(sunc*1.6,mo*1.25,n),dk*mix(1.,bite,n));c+=uSunCol*.10*exp(-r*.55);}
       if(uNight>.3&&v.y>0.){vec2 g=vec2(atan(v.z,v.x)*26.,v.y*34.);vec2 id=floor(g),f=fract(g)-.5;float h=hash(id);vec2 o=vec2(hash(id+3.),hash(id+8.))-.5;float st=smoothstep(.10*h+.03,.0,length(f-o*.7))*step(.66,h)*(.55+.45*sin(uTime*2.4+h*60.));c+=vec3(1.,.93,1.)*st*1.5*(uNight-.3)*smoothstep(.02,.25,v.y);
        float mw=fbm(vec2(v.x*2.+v.y,v.z*2.-v.y*2.)*1.6);c+=vec3(.55,.2,.55)*pow(mw,3.)*.7*(uNight-.3);}
-      if(v.y>.015){vec2 p=v.xz/(v.y+.13);float n=fbm(p*.85+uTime*.008);float w=smoothstep(.50,.82,n)*smoothstep(.015,.2,v.y)*.85;float n2=fbm(p*.85+uSun.xz*.16+uTime*.008);vec3 cl=mix(uCloudDark,uCloud,clamp(.55+(n-n2)*3.2+pow(max(s,0.),3.)*.4,0.,1.));c=mix(c,cl*(1.+.7*pow(max(s,0.),8.)*(1.-uNight)),w);}
+      if(v.y>.015){vec2 p=v.xz/(v.y+.13);float n=fbm(p*.85+uTime*.008);float w=smoothstep(.50,.82,n)*smoothstep(.015,.2,v.y)*.85*(1.-.75*smoothstep(.93,.995,s));float n2=fbm(p*.85+uSun.xz*.16+uTime*.008);vec3 cl=mix(uCloudDark,uCloud,clamp(.55+(n-n2)*3.2+pow(max(s,0.),3.)*.4,0.,1.));c=mix(c,cl*(1.+.7*pow(max(s,0.),8.)*(1.-uNight)),w);}
       gl_FragColor=vec4(tone(c),1.);}` });
     const s = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), m); s.frustumCulled = false; s.renderOrder = 5; return s;
   }

@@ -87,11 +87,11 @@ function chassis(b: B, l: Look, i: number) {
   b.torus(INK, SHINY, 0.24, 0.05, { p: [0, 1.02, 0.5], r: [-0.6, 0, 0] }, 6, 16);
   if (i !== 7) { b.box(l.trim, [0.8, 0.3, 0.15], [1.7 * wide, 0.1, 0.42], 0.05, { p: [0, 1.22, -1.36], r: [0.2, 0, 0] }, 2); for (const s of [-1, 1]) { b.box(l.body, SYRUP, [0.1, 0.5, 0.26], 0.04, { p: [s * 0.55, 0.96, -1.3] }, 1); b.ball(l.icing, GUMMY, { p: [s * 0.86 * wide, 1.23, -1.36], s: [0.1, 0.17, 0.26] }, 9, 7); } }
 }
-function wheelGeo() { const b = new Build(); b.torus('#3a2030', [0.5, 0, 0], 0.31, 0.155, { r: [0, Math.PI / 2, 0], s: [1, 1, 1.15] }, 9, 20); b.ball('#ffffff', [0.9, 0.5, 0.4, 1], { s: [0.17, 0.31, 0.31] }, 16, 8); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283; b.ball('#ffffff', [0.9, 0.4, 0.3], { p: [s * 0.15, Math.cos(a) * 0.18, Math.sin(a) * 0.18], s: [0.05, 0.075, 0.075] }, 6, 5); } return b.done(); }
+function wheelGeo() { const b = new Build(); b.torus('#3a2030', [0.5, 0, 0], 0.31, 0.155, { r: [0, Math.PI / 2, 0], s: [1, 1, 1.15] }, 7, 16); b.ball('#ffffff', [0.9, 0.5, 0.4, 1], { s: [0.17, 0.31, 0.31] }, 10, 6); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283; b.ball('#ffffff', [0.9, 0.4, 0.3], { p: [s * 0.15, Math.cos(a) * 0.18, Math.sin(a) * 0.18], s: [0.05, 0.075, 0.075] }, 5, 3); } return b.done(); }
 
 const cache: { car: THREE.BufferGeometry; body: THREE.BufferGeometry; extra: THREE.BufferGeometry | null }[][] = [];
 function parts(ch: number, lo: number) {
-  cache[lo] ??= []; return (cache[lo][ch] ??= (() => { Build.q = lo ? 0.5 : 1; const c = new Build(), d = new Build(), x = new Build(); chassis(c, LOOKS[ch], ch); DRIVERS[ch](d, x); Build.q = 1; const e = x.done(); return { car: c.done(), body: d.done(), extra: e.index!.count ? e : null }; })());
+  cache[lo] ??= []; return (cache[lo][ch] ??= (() => { Build.q = lo ? 0.42 : 1; const c = new Build(), d = new Build(), x = new Build(); chassis(c, LOOKS[ch], ch); DRIVERS[ch](d, x); Build.q = 1; const e = x.done(); return { car: c.done(), body: d.done(), extra: e.index!.count ? e : null }; })());
 }
 export interface Pose { slip: number; steer: number; y: number; speed: number; drift: number; spin: number; cloud: boolean; boost: boolean; lap: number; pitch: number; happy: number; sad: number; dip: number }
 /** One car with its driver. Feed it a pose every frame. */

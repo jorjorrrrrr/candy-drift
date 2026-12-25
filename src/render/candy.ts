@@ -8,7 +8,7 @@ const lin = (hex: string) => { const c = new THREE.Color(hex); return new THREE.
 export interface Mood { top: string; mid: string; hor: string; sun: string; amb: string; ground: string; fog: number; sunPow: number; night: number; sea: string; cloud: string; cloudDark: string }
 /** Lap one, lap two, last lap. */
 export const MOODS: Mood[] = [
-  { top: '#3f86ea', mid: '#ff9fb4', hor: '#ffd3b4', sun: '#ffcf8e', amb: '#b9b4f2', ground: '#ff8f93', fog: 0.00115, sunPow: 2.2, night: 0, sea: '#ff86a6', cloud: '#fff0e6', cloudDark: '#ff9dc0' },
+  { top: '#3f86ea', mid: '#ff9fb4', hor: '#ffc6b4', sun: '#ffcf8e', amb: '#b9b4f2', ground: '#ff8f93', fog: 0.00115, sunPow: 2.2, night: 0, sea: '#ff86a6', cloud: '#fff0e6', cloudDark: '#ff9dc0' },
   { top: '#4a3aa8', mid: '#f2467a', hor: '#ff9560', sun: '#ff9f5c', amb: '#9a7ad8', ground: '#e8557a', fog: 0.0015, sunPow: 2.1, night: 0.25, sea: '#e0487e', cloud: '#ffb27e', cloudDark: '#a83a86' },
   { top: '#0d0628', mid: '#33186e', hor: '#a03a9c', sun: '#a9b8ff', amb: '#5a46b8', ground: '#4a2478', fog: 0.0016, sunPow: 0.75, night: 1, sea: '#3a1a6a', cloud: '#7a56c0', cloudDark: '#2b1547' },
 ];
