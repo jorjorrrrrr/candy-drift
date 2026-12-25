@@ -87,7 +87,7 @@ export function step(k: Kin, inp: Input, m: Mods, st: Stats): Moved {
   // ---- edges
   if (!k.path) {
     const edge = HALF - 1.25, a = k.s - PLANK_A;
-    if (a > -4 && a < 15 && k.lat * PLANK_SIDE > edge - 1.4 && k.h * PLANK_SIDE > -0.05 && k.v > 5) {
+    if (a > -4 && a < 15 && k.lat * PLANK_SIDE > edge - 1.4 && k.h * PLANK_SIDE > 0.04 && k.v > 5) {
       const p = main.frame(k.s), x = p.x + p.rx * k.lat, y = p.y + p.ry * k.lat, z = p.z + p.rz * k.lat, q = plank.project(x, y, z, 12, 18), g = plank.frame(q.s);
       k.h = angle(p, g, k.h); k.path = 1; k.s = q.s; k.lat = Math.max(-1.6, Math.min(1.6, q.lat)); k.h *= 0.5;
     } else if (Math.abs(k.lat) > edge) {

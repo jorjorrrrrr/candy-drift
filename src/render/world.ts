@@ -45,7 +45,7 @@ export class World {
   jars!: THREE.InstancedMesh; private jarBack!: THREE.InstancedMesh; private rnd = rng(20261225); private tick = 0; private jarBase: THREE.Matrix4[] = [];
   private spots: [number, number, number][] = []; private kerbs: THREE.Mesh[][] = [[], []];
   constructor() {
-    for (let s = 0; s < L; s += 3) { const f = main.frame(s); this.spots.push([f.x, f.y, f.z]); }
+    for (let s = 0; s < L; s += 3) { const f = main.frame(s); this.spots.push([f.x, f.y, f.z]); } for (let s = 0; s < plank.length; s += 4) this.spots.push(plank.point(s, 0));
     this.scene.add(this.stat);
     this.roads(); this.cake(); this.props(); this.jarsAndPads();
     this.sea = this.makeSea(); this.sky = this.makeSky(); this.scene.add(this.sea, this.sky); this.makeClouds(); this.islands();
@@ -63,6 +63,11 @@ export class World {
     { // the face of the ramp, striped like a warning
       const f = main.frame(RAMP.s + RAMP.len), b = new Build(), ry = Math.atan2(f.tx, f.tz);
       for (let i = 0; i < 9; i++) { const lat = -8 + i * 2; b.box(i % 2 ? '#fff3e0' : '#f2467a', GUMMY, [1.9, RAMP.rise + 1.2, 0.5], 0.2, { p: [f.x + f.rx * lat, f.y + f.ry * lat + 0.35, f.z + f.rz * lat], r: [0, ry, 0] }); }
+      this.stat.add(new THREE.Mesh(b.done(), slab));
+    }
+    { // a mint arrow at the turn-off: this way, if you dare
+      const b = new Build(), f = main.frame(PLANK_A - 7, {} as Frame), p = main.point(PLANK_A - 7, PLANK_SIDE * (HALF + 2.6), 0), ry = Math.atan2(-f.tx, -f.tz), at = (x: number, y: number): [number, number, number] => [p[0] + Math.cos(ry) * x, p[1] + y, p[2] - Math.sin(ry) * x], M: Mat = [0.8, 0.7, 1.8], sg = PLANK_SIDE;
+      b.add(new THREE.CylinderGeometry(0.2, 0.24, 5, 8), '#fff6ea', CAKE, { p: at(0, 1.4) }); b.box('#2b1547', SHINY, [4.5, 2.7, 0.3], 0.14, { p: at(0, 4.4), r: [0, ry, 0] }, 2); b.box('#3fe0c0', M, [2.2, 0.6, 0.5], 0.2, { p: at(-0.4 * sg, 4.4), r: [0, ry, 0] }, 2); for (const u of [-1, 1]) b.box('#3fe0c0', M, [1.5, 0.6, 0.5], 0.2, { p: at(0.85 * sg, 4.4 + u * 0.42), r: [0, ry, -u * 0.8 * sg] }, 2);
       this.stat.add(new THREE.Mesh(b.done(), slab));
     }
     // piped icing along both edges, one long rope with a dollop every 2 units
@@ -85,12 +90,14 @@ export class World {
     // the bridge deck: a thick wafer
     const deck = (rd: Road, a: number, b: number, half: number, th: number, step = 3) => {
       const prof = [[half, 0], [half + 0.5, -0.1], [half + 0.5, -th], [0, -th - 0.5], [-half - 0.5, -th], [-half - 0.5, -0.1], [-half, 0]], ns = [[0.7, 0.7], [1, 0.2], [0.7, -0.7], [0, -1], [-0.7, -0.7], [-1, 0.2], [-0.7, 0.7]];
-      this.stat.add(new THREE.Mesh(ribbon(rd, a, b, step, [0, 1, 2, 3, 4, 5, 6], (f, s, _l, j) => { const [o, h] = prof[j], [x, y] = ns[j], c = Math.floor(s / 1.6) % 2 ? W : [W[0] * 0.8, W[1] * 0.66, W[2] * 0.5]; return { p: [f.x + f.rx * o + f.ux * h, f.y + f.ry * o + f.uy * h, f.z + f.rz * o + f.uz * h], n: [f.rx * x + f.ux * y, f.ry * x + f.uy * y, f.rz * x + f.uz * y], c, m: CAKE }; }), slab)); };
+      this.stat.add(new THREE.Mesh(ribbon(rd, a, b, step, [0, 1, 2, 3, 4, 5, 6], (f, s, _l, j) => { const [o, h] = prof[j], [x, y] = ns[j], c = Math.floor(s / 1.6) % 2 ? W : [W[0] * 0.8, W[1] * 0.66, W[2] * 0.5]; const P0 = [f.x + f.rx * o + f.ux * h, f.y + f.ry * o + f.uy * h, f.z + f.rz * o + f.uz * h]; return { p: rd === plank ? tuck(P0, s) : P0, n: [f.rx * x + f.ux * y, f.ry * x + f.uy * y, f.rz * x + f.uz * y], c, m: CAKE }; }), slab)); };
     for (let s = LEAP; s < LAND_IN; s += 74) deck(main, from(s), from(s) + Math.min(74, LAND_IN - s), HALF + 0.6, 1.6);
+    // where the plank overlaps the road it slips underneath, so no edge sticks up
+    const tuck = (p: number[], s: number) => { const e = s < plank.length / 2 ? PLANK_A : PLANK_B, q = main.project(p[0], p[1], p[2], e + (s < plank.length / 2 ? s : s - plank.length), 14); if (Math.abs(q.lat) < HALF + 0.9 && Math.abs(q.s - e) < 40) { const g = main.point(q.s, q.lat); p[1] = Math.min(p[1], g[1] - 0.3 - (HALF + 0.9 - Math.abs(q.lat)) * 0.12); } return p; };
     // the wafer plank: a wafer grid, no icing, no mercy
-    const wafer = ribbon(plank, 0, plank.length, 0.8, [-PLANK_HALF, -1.35, 0, 1.35, PLANK_HALF], (f, s, lat) => { const e = Math.floor(s / 1.6) % 2, c = hexv(e ? '#ffc98a' : '#eaa35c'); return { p: [f.x + f.rx * lat, f.y + f.ry * lat + 0.03, f.z + f.rz * lat], n: [f.ux, f.uy, f.uz], c, m: [0.3, 0.2, 0.12] }; });
+    const wafer = ribbon(plank, 0, plank.length, 0.8, [-PLANK_HALF, -1.35, 0, 1.35, PLANK_HALF], (f, s, lat) => { const e = Math.floor(s / 1.6) % 2, c = hexv(e ? '#ffc98a' : '#eaa35c'); return { p: tuck([f.x + f.rx * lat, f.y + f.ry * lat + 0.03, f.z + f.rz * lat], s), n: [f.ux, f.uy, f.uz], c, m: [0.3, 0.2, 0.12] }; });
     this.stat.add(new THREE.Mesh(wafer, slab)); deck(plank, 0, plank.length, PLANK_HALF, 0.7, 1.6);
-    { const b = new Build(); for (let s = 6; s < plank.length - 6; s += 6) for (const sd of [-1, 1]) { const p = plank.point(s, sd * (PLANK_HALF + 0.1), 0.25); b.ball(sd > 0 ? '#ff5d8f' : '#ffc233', [0.8, 0.8, 1.2], { p, s: 0.34 }, 10, 8); } this.stat.add(new THREE.Mesh(b.done(), kerbM)); }
+    { const b = new Build(); for (let s = 6; s < plank.length - 6; s += 6) for (const sd of [-1, 1]) { const p = plank.point(s, sd * (PLANK_HALF + 0.1), 0.25), y0 = p[1]; if (tuck([...p], s)[1] < y0 - 0.01) continue; b.ball(sd > 0 ? '#ff5d8f' : '#ffc233', [0.8, 0.8, 1.2], { p, s: 0.34 }, 10, 8); } this.stat.add(new THREE.Mesh(b.done(), kerbM)); }
   }
 
   private cake() {

@@ -4,7 +4,7 @@ import { fromLine } from '../sim/track';
 import { mainS } from '../sim/kin';
 import { tier } from '../rules';
 import type { Controls } from './input';
-import { clockText, h, shortName, store } from './dom';
+import { clockText, h, letters, shortName, store } from './dom';
 import { ITEM, PAUSE, SHIELD, SPROUT, UP } from './icons';
 import { S } from './strings';
 import type { Stage } from '../render/stage';
@@ -18,17 +18,17 @@ export class Hud {
     this.up = h('div.way.up.ink'); this.dn = h('div.way.dn.ink'); this.slot.append(this.inn, this.up, this.dn); this.el = h('div.hud', {}, this.labels, this.tl, this.tr, this.pad, this.rankBox, this.lap, this.slot, h('div.corner', {}, h('button.round', { svg: PAUSE, onclick: onPause, 'aria-label': S.paused })), this.feed, this.hint, this.shoutBox); for (let i = 0; i < 8; i++) { const d = h('div', { hidden: true }); this.tags.push(d); this.labels.append(d); }
   }
   private set(k: string, v: unknown, f: () => void) { if (this.last[k] !== v) { this.last[k] = v; f(); } }
-  begin(seats: Seat[], race: Race, touch: boolean) { this.last = {}; this.showWay = 0; this.still = 0; this.feed.replaceChildren(); this.shoutBox.replaceChildren(); this.hint.hidden = true; this.rankBox.style.visibility = this.lap.style.visibility = race.alone ? 'hidden' : ''; this.tagText = seats.map((s, i) => s.name || S.chars[race.cars[i].ch]); this.tags.forEach((d, i) => { const s = seats[i]; d.className = s?.bot ? 'bot' : ''; }); void touch; }
+  begin(seats: Seat[], race: Race, touch: boolean) { this.last = {}; this.em = 0; this.showWay = 0; this.still = 0; this.feed.replaceChildren(); this.shoutBox.replaceChildren(); this.hint.hidden = true; this.rankBox.style.visibility = this.lap.style.visibility = race.alone ? 'hidden' : ''; this.tagText = seats.map((s, i) => s.name || S.chars[race.cars[i].ch]); this.tags.forEach((d, i) => { const s = seats[i]; d.className = s?.bot ? 'bot' : ''; }); void touch; }
   names(seats: Seat[], race: Race) { this.tagText = seats.map((s, i) => s.name || S.chars[race.cars[i].ch]); this.tags.forEach((d, i) => { d.className = seats[i]?.bot ? 'bot' : ''; }); this.last = {}; this.sprouts = seats.map((s) => s.newbie); }
-  private sprouts: boolean[] = [];
+  private sprouts: boolean[] = []; private em = 0;
   shout(text: string, cls = '', ms = 1500) { const e = h('div.shout.ink' + (cls ? '.' + cls.split(' ').join('.') : ''), {}, text); if (!cls.includes('stay')) for (const o of Array.from(this.shoutBox.children)) if (o.className === e.className) o.remove(); this.shoutBox.append(e); setTimeout(() => e.remove(), ms); }
   private say(...k: (Node | null)[]) { const d = h('div', {}, ...k.filter((x): x is Node => !!x)); this.feed.append(d); while (this.feed.children.length > 2) this.feed.firstChild!.remove(); setTimeout(() => d.remove(), 2600); }
-  private face(r: Race, i: number) { return h<'img'>('img', { src: this.portraits[r.cars[i].ch], alt: S.chars[r.cars[i].ch] }); }
+  private face(r: Race, i: number, me: number) { return h('span', { style: { display: 'flex', 'align-items': 'center' } }, h<'img'>('img', { src: this.portraits[r.cars[i].ch], alt: '' }), i === me ? S.you : shortName(this.tagText[i], 4)); }
   on(e: Ev, r: Race, me: number) {
     const pic = (n: number) => h('span', { svg: ITEM[n], style: { display: 'contents' } }), sh = () => h('span', { svg: SHIELD, style: { display: 'contents' } });
     if (e.t === 'jar' && e.i === me) { this.seen[e.item]++; store.set('seen', this.seen); this.showWay = this.seen[e.item] <= 3 ? 1 : 0; }
-    else if (e.t === 'hit' && (e.i === me || e.by === me) && !(e.i === me && e.by === me)) { this.say(this.face(r, e.by), pic(e.kind), h('span', {}, '→'), this.face(r, e.i), e.broke ? sh() : null); }
-    else if (e.t === 'swap' && e.at === me) this.say(this.face(r, e.i), pic(4), h('span', {}, '→'), this.face(r, me)); else if (e.t === 'boost' && e.i === me && !this.learned.drift) { this.learned.drift = true; store.set('learned', this.learned); }
+    else if (e.t === 'hit' && (e.i === me || e.by === me) && !(e.i === me && e.by === me)) { this.say(this.face(r, e.by, me), pic(e.kind), h('span', {}, '→'), this.face(r, e.i, me), e.broke ? sh() : null); }
+    else if (e.t === 'swap' && e.at === me) this.say(this.face(r, e.i, me), pic(4), h('span', {}, '→'), this.face(r, me, me)); else if (e.t === 'boost' && e.i === me && !this.learned.drift) { this.learned.drift = true; store.set('learned', this.learned); }
   }
   tell(text: string | null, where: 'l' | 'r' | 'c' = 'c', key?: string) { this.set('hint', (text ?? '') + where + (key ?? ''), () => { this.hint.hidden = !text; this.hint.className = 'hint ink ' + where; this.hint.replaceChildren(...(text ? [document.createTextNode(text)] : [])); }); }
   /** Once a frame; touches the page only where something changed. */
@@ -43,7 +43,13 @@ export class Hud {
     const early = c.touch && !watching && (r.now < 200 || this.coach); this.set('thumbs', `${early}${c.tilting}`, () => { this.tl.classList.toggle('show', early); this.tr.classList.toggle('show', early); const [a, b] = c.tilting ? [S.t2, '油门'] : [S.t1, S.t2]; this.tl.textContent = a; this.tr.textContent = b; });
     this.pad.hidden = !c.pad; if (c.pad) { this.pad.style.transform = `translate(${c.pad.x}px,${c.pad.y}px)`; (this.pad.firstChild as HTMLElement).style.transform = `translateX(${c.pad.v * 2.9}em)`; }
     const v = new THREE.Vector3(), cam = stage.cam, watch = stage.shot.kind === 'chase' ? stage.shot.car : -1;
-    r.cars.forEach((o, i) => { const el = this.tags[i]; if (i === me || i === watch || r.alone || stage.shot.kind !== 'chase') { this.set('v' + i, 0, () => { el.hidden = true; }); return; } const p = stage.karts[i].root.position, d2 = p.distanceTo(cam.position); v.copy(p); v.y += 3.1; const q = (v.x - cam.position.x) ** 2 + (v.z - cam.position.z) ** 2; v.y -= 0.00028 * q; v.project(cam); const vis = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && d2 < 150 && d2 > 4.5; if (!vis) { this.set('v' + i, 0, () => { el.hidden = true; }); return; } const far = d2 > 48; this.set('v' + i, far ? 'f' + o.place : 'n' + this.tagText[i], () => { el.hidden = false; el.classList.toggle('far', far); el.classList.toggle('ink', far); el.replaceChildren(); if (!far && this.sprouts[i]) el.append(h('span', { svg: SPROUT, style: { display: 'contents' } })); el.append(document.createTextNode(far ? String(o.place) : shortName(this.tagText[i]))); }); el.style.transform = `translate(${((v.x + 1) / 2) * stage.w}px,${((1 - v.y) / 2) * stage.h}px) translate(-50%,-100%)`; });
+    const near = r.cars.map((_, i) => i).sort((a, b) => stage.karts[a].root.position.distanceToSquared(cam.position) - stage.karts[b].root.position.distanceToSquared(cam.position)), put: [number, number, number][] = [], em = this.em ||= parseFloat(getComputedStyle(this.labels).fontSize) || 14;
+    for (const i of near) {
+      const o = r.cars[i], el = this.tags[i], hide = () => this.set('v' + i, 0, () => { el.hidden = true; }); if (i === me || i === watch || r.alone || stage.shot.kind !== 'chase') { hide(); continue; }
+      const p = stage.karts[i].root.position, d2 = p.distanceTo(cam.position); v.copy(p); v.y += 3.1; const q = (v.x - cam.position.x) ** 2 + (v.z - cam.position.z) ** 2; v.y -= 0.00028 * q; v.project(cam); if (!(v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && d2 < 150 && d2 > 5.5)) { hide(); continue; }
+      const far = d2 > 48, text = far ? String(o.place) : shortName(this.tagText[i]), half = far ? em * 0.8 : em * (0.75 + letters(text).length * 0.5), x = ((v.x + 1) / 2) * stage.w; let y = ((1 - v.y) / 2) * stage.h, tries = 0; while (tries < 4 && put.some(([a, b, c]) => Math.abs(a - x) < c + half && Math.abs(b - y) < em * 1.5)) { y -= em * 1.55; tries++; } if (tries === 4) { hide(); continue; } put.push([x, y, half]);
+      this.set('v' + i, (far ? 'f' : 'n') + text, () => { el.hidden = false; el.classList.toggle('far', far); el.classList.toggle('ink', far); el.replaceChildren(); if (!far && this.sprouts[i]) el.append(h('span', { svg: SPROUT, style: { display: 'contents' } })); el.append(document.createTextNode(text)); }); el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
+    }
   }
   thumbs(l: boolean, r: boolean) { this.tl.classList.toggle('glow', l); this.tr.classList.toggle('glow', r); }
   best(ticks: number) { this.shout(`${S.best} ${clockText(ticks)}`, 'gold small', 2000); }

@@ -22,7 +22,7 @@ export const MAIN_POINTS: V3[] = [
   [-206, 21, 156], [-226, 15, 192], [-206, 9, 226], [-168, 6, 230], [-130, 5, 208],
 ];
 /** The wafer plank: shorter, narrow, and nothing stops you falling off. */
-export const HALF = 8, PLANK_HALF = 2.7;
+export const HALF = 8, PLANK_HALF = 3.1;
 
 export interface Frame { x: number; y: number; z: number; tx: number; ty: number; tz: number; rx: number; ry: number; rz: number; ux: number; uy: number; uz: number; k: number }
 
@@ -103,15 +103,16 @@ export const L = main.length;
 
 const near = (x: number, z: number, y: number) => { let b = 0, bd = 1e9; for (let s = 0; s < L; s++) { const f = main.frame(s), d = (f.x - x) ** 2 + (f.z - z) ** 2 + (f.y - y) ** 2 * 4; if (d < bd) { bd = d; b = s; } } return b; };
 /** Where the wafer plank leaves the road and joins it again. */
-export const PLANK_A = near(-178, 120, 27) + 4, PLANK_B = near(-168, 230, 6) + 16;
+export const PLANK_A = near(-178, 120, 27) + 4, PLANK_B = near(-168, 230, 6) + 24;
 export const PLANK_SIDE = -1; // it leaves on the left
 const pa = main.point(PLANK_A, PLANK_SIDE * (HALF - 3)), pb = main.point(PLANK_B, PLANK_SIDE * (HALF - 3.5));
 const fa = main.frame(PLANK_A), fb = main.frame(PLANK_B);
-export const plank = new Road([
-  pa, [pa[0] + fa.tx * 16 - fa.rx * 5, pa[1] - 2.2, pa[2] + fa.tz * 16 - fa.rz * 5],
-  [(pa[0] + pb[0]) / 2 + 13, pa[1] * 0.42 + pb[1] * 0.58, (pa[2] + pb[2]) / 2 + 2],
-  [pb[0] - fb.tx * 14 - fb.rx * 3.5, pb[1] + 1.2, pb[2] - fb.tz * 14 - fb.rz * 3.5], pb,
-], false, 1, 0.4);
+// one smooth left-hand sweep: easy to read, but there is nothing to lean on
+const chord = Math.hypot(pb[0] - pa[0], pb[2] - pa[2]), pull = chord * 1.15, IN = 0.72, ex = fb.tx * Math.cos(IN) + fb.rx * Math.sin(IN), ez = fb.tz * Math.cos(IN) + fb.rz * Math.sin(IN);
+export const plank = new Road(Array.from({ length: 13 }, (_, i): V3 => {
+  const t = i / 12, a = 2 * t ** 3 - 3 * t ** 2 + 1, b = t ** 3 - 2 * t ** 2 + t, c = -2 * t ** 3 + 3 * t ** 2, d = t ** 3 - t ** 2;
+  return [a * pa[0] + b * fa.tx * pull + c * pb[0] + d * ex * pull, pa[1] + (pb[1] - pa[1]) * (t * 0.75 + 0.25 * t * t * (3 - 2 * t)), a * pa[2] + b * fa.tz * pull + c * pb[2] + d * ez * pull];
+}), false, 1, 0.8);
 
 export interface Pad { s: number; lat: number; len: number; half: number }
 export const PADS: Pad[] = [
