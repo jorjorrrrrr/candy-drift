@@ -15,3 +15,5 @@ export async function finger(p: Page, type: 'touchstart' | 'touchmove' | 'touche
 export const tilt = (p: Page, beta: number, gamma: number) => p.evaluate(([b, g]) => { const e = new Event('deviceorientation'); Object.assign(e, {}); Object.defineProperty(e, 'beta', { value: b }); Object.defineProperty(e, 'gamma', { value: g }); dispatchEvent(e); }, [beta, gamma] as const);
 /** From the character screen of a solo game: choose a course and wait for the grid. */
 export async function go(p: Page, map = 0) { await press(p, '.jelly.big'); await press(p, `[data-map="${map}"]`); await p.waitForFunction(() => (window as any).__t.state().mode === 'race', null, { timeout: 30000 }); }
+/** Put a name in the box: typed on a computer; on a phone the box belongs to the game's own keyboard. */
+export async function name(p: Page, s: string) { const b = p.locator('#name'); await b.waitFor({ state: 'attached' }); if (await b.evaluate((e: HTMLInputElement) => e.type === 'hidden')) await b.evaluate((e: HTMLInputElement, s) => { e.value = s; e.dispatchEvent(new Event('input')); }, s); else await b.fill(s); }

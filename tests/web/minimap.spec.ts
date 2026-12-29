@@ -14,7 +14,7 @@ export function look(m: any, ui: string[], who: string, slack = 1.5) {
 /** The map is painted twenty times a second, so four drawn frames bring it up to date. */
 const settle = async (p: Page) => { for (let i = 0; i < 4; i++) await step(p, 1, true); };
 for (const k of [0, 1, 2]) test(`the small map, course ${k}: three whole laps`, async ({ page }, info) => {
-  test.setTimeout(500000); const bad = guard(page); await open(page, { taught: true, name: '图', raced: true }); await press(page, '#start'); await press(page, '.menu .jelly'); await go(page, k); const ui = await UI(page);
+  test.setTimeout(500000); const bad = guard(page); await open(page, { taught: true, name: '圖', raced: true }); await press(page, '#start'); await press(page, '.menu .jelly'); await go(page, k); const ui = await UI(page);
   let colour = 0, ahead = 0, shots = 0, plank = 0, right = 0, jumps = 0; const seen = new Set<number>(); await settle(page); const m0 = await map(page); expect(m0.track).toBe(k); expect(m0.shown).toBe(true);
   // the whole ring is drawn, inside the picture
   for (const r of m0.ring) { expect(r.a).toBeGreaterThan(200); expect(r.u).toBeGreaterThan(8); expect(r.u).toBeLessThan(m0.size[0] - 8); expect(r.v).toBeGreaterThan(8); expect(r.v).toBeLessThan(m0.size[1] - 8); }
@@ -29,7 +29,7 @@ for (const k of [0, 1, 2]) test(`the small map, course ${k}: three whole laps`, 
   console.log(info.project.name, 'course', k, 'looks', shots, 'colours', colour, 'lit road', ahead, 'on the shortcut', plank, 'left and right', right, 'caught mid-jump', jumps, 'parts of the lap', seen.size); expect(shots).toBeGreaterThan(100); expect(jumps).toBeLessThan(8); expect(colour).toBeGreaterThan(80); expect(ahead).toBeGreaterThan(200); expect(plank).toBeGreaterThan(0); expect(right).toBeGreaterThan(40); expect(seen.size).toBeGreaterThanOrEqual(11); expect(bad).toEqual([]);
 });
 test('the small map keeps up: falling, swapping places, changing course, turning the phone, and empty seats', async ({ page }, info) => {
-  test.setTimeout(300000); const bad = guard(page); await open(page, { taught: true, name: '图', raced: true }); await press(page, '#start'); await press(page, '.menu .jelly'); await go(page, 2); const ui = await UI(page); await page.evaluate(() => { (window as any).__g.race.useItems = () => {}; }); await step(page, 400); await settle(page); const before = await map(page); look(before, ui, 'start');
+  test.setTimeout(300000); const bad = guard(page); await open(page, { taught: true, name: '圖', raced: true }); await press(page, '#start'); await press(page, '.menu .jelly'); await go(page, 2); const ui = await UI(page); await page.evaluate(() => { (window as any).__g.race.useItems = () => {}; }); await step(page, 400); await settle(page); const before = await map(page); look(before, ui, 'start');
   // it moves while you move, twenty times a second
   await page.evaluate(() => (window as any).__t.auto()); await step(page, 200); let last = '', moved = 0; for (let i = 0; i < 10; i++) { await settle(page); const m = await map(page), d = m.dots.at(-1), n = d.x.toFixed(3) + d.y.toFixed(3); if (n !== last) moved++; last = n; } expect(moved).toBeGreaterThanOrEqual(9);
   // off the shortcut, carried back
@@ -43,4 +43,4 @@ test('the small map keeps up: falling, swapping places, changing course, turning
   // seats nobody took are not on the map
   await page.evaluate(() => { const r = (window as any).__g.race; for (const i of [2, 5, 6]) r.absent[i] = true; }); await step(page, 30); await settle(page); const few = await map(page); expect(few.dots.length).toBe(5); look(few, ui, 'five cars'); expect(bad).toEqual([]); void info;
 });
-test('the small map stays away during the school', async ({ page }) => { await open(page, { name: '学' }); await press(page, '#start'); await page.waitForFunction(() => (window as any).__t.state().mode === 'tutorial'); await step(page, 20, true); expect((await map(page)).shown).toBe(false); });
+test('the small map stays away during the school', async ({ page }) => { await open(page, { name: '學' }); await press(page, '#start'); await page.waitForFunction(() => (window as any).__t.state().mode === 'tutorial'); await step(page, 20, true); expect((await map(page)).shown).toBe(false); });

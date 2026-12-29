@@ -1,5 +1,6 @@
 // The camera, the lights and every reaction on screen. It only looks at the
 // race; it never changes it.
+import { Sight } from './sight';
 import * as THREE from 'three';
 import { World } from './world';
 import { env, RAMP, setMood, setSoft } from './candy';
@@ -27,13 +28,13 @@ export class Stage {
   private showKart: KartView | null = null; private podium: number[] = []; private pop = new Float32Array(32).fill(-9999); private spinSeed: number[] = Array(8).fill(1); private swapFlash = 0; heard: (e: Ev) => void = () => {};
   constructor(canvas: HTMLCanvasElement) {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: import.meta.env.MODE === 'test' }); this.gl.outputColorSpace = THREE.LinearSRGBColorSpace; this.gl.info.autoReset = false;
-    this.world.own(); this.lodge(); this.post = new Post(this.gl); setMood(0);
+    this.sight = new Sight(this.gl, env.uBend); this.world.own(); this.lodge(); this.post = new Post(this.gl); setMood(0);
     const m = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { uL: { value: 0 }, uTime: env.uTime, uA: { value: 2 }, uG: { value: new THREE.Vector3(1, 1, 1) }, uV: { value: 1 } }, vertexShader: 'varying vec2 v;void main(){v=position.xy;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `precision highp float;varying vec2 v;uniform float uL,uTime,uA,uV;uniform vec3 uG;${RAMP}float h(float n){return fract(sin(n*127.1)*43758.5);}void main(){vec2 q=v*vec2(min(uA,1.9)*.6,1.);float a=atan(q.y,q.x)*18.;float r=length(v*vec2(.86,1.));float id=floor(a),f=abs(fract(a)-.5);float tk=floor(uTime*22.);float k=step(.62,h(id+tk*3.7))*ramp(.5,.1,f+ .28*(1.4-r));float ln=k*ramp(.72,1.25,r+.2*h(id*3.1+tk))*uL;float vg=ramp(.85,1.6,r)*.34*uV;gl_FragColor=vec4(mix(vec3(.17,.05,.25),uG,step(.001,ln)),max(ln*.6,vg));}` });
     this.over = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); this.over.frustumCulled = false; this.overScene.add(this.over);
     this.bake(); setSoft(true);
   }
-  private bake() { this.world.bakeShadows(this.gl, Math.min(4096, this.gl.capabilities.maxTextureSize)); }
-  private lodge() { this.world.scene.add(this.fleet.shadows, this.fleet.wheels, this.sugar.mesh, this.silk.mesh, this.clutter.group); }
+  readonly sight: Sight; private bake() { this.world.bakeShadows(this.gl, Math.min(4096, this.gl.capabilities.maxTextureSize)); }
+  private lodge() { this.world.scene.add(this.fleet.shadows, this.fleet.wheels, this.sugar.mesh, this.silk.mesh, this.clutter.group, this.sight.group); }
   /** Does the world on screen still belong to an older course? */
   get stale() { return this.world.course !== TRACK; }
   /** Build the course that is laid out now. Takes a moment. */
@@ -50,7 +51,7 @@ export class Stage {
   bind(r: Race) {
     this.rebuild();
     for (const k of this.karts) { this.world.scene.remove(k.root); k.dispose(); }
-    this.race = r; this.karts = r.cars.map((c) => { const k = new KartView(c.ch); this.world.scene.add(k.root); return k; }); this.hist = []; this.lag = this.slow = 0; this.pop.fill(-9999); this.murk = 0; this.swapFlash = 0;
+    this.race = r; this.karts = r.cars.map((c) => { const k = new KartView(c.ch); this.world.scene.add(k.root); return k; }); this.sight.forget(); this.hist = []; this.lag = this.slow = 0; this.pop.fill(-9999); this.murk = 0; this.swapFlash = 0;
     { const a = r.cars.map((_, i) => this.place(i)); this.hist.push(a, a); } this.mood = this.moodGoal = 0; this.snap();
   }
   snap() { this.shotT = 0; this.cutNow = true; } private cutNow = true;
@@ -135,6 +136,7 @@ ticked() { if (!this.race) return; this.hist.push(this.race.cars.map((_, i) => t
       }
       if (c.r.dtor_shield && c.finish < 0) shells.push({ p: v.position, k: 1 }); if (c.swap && this.karts[c.swap.at]) { const u = 1 - (c.swap.when - r.now) / 60; marks.push({ p: this.karts[c.swap.at].root.position, k: 1 - u }, { p: v.position, k: 1 - u }); }
     }
+    for (let i = 0; i < 8; i++) this.sight.place(i, this.karts[i].root, i !== me && this.shot.kind === 'chase' && !r.absent[i] && this.karts[i].root.visible && this.karts[i].tint.uFade.value > 0.6); this.sight.read(dt);
     this.fleet.flush(); this.silk.flush(); this.silk.mesh.visible = !podium && this.shot.kind !== 'show'; this.clutter.things(r.things, r.now + alpha, dt); this.clutter.shells(shells, marks); this.fleet.wheels.visible = this.fleet.shadows.visible = true; this.clutter.group.visible = this.shot.kind !== 'show' && !podium;
   }
 

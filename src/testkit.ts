@@ -1,5 +1,6 @@
 // Only in the test build: a fixed clock, a text view of the race, and hands.
 // vite drops this file from the real site (checked by tests/build.test.ts).
+import { WebGLRenderTarget } from 'three';
 import { fromLine, JAR_ROWS, main, PADS, TRACK } from './sim/track';
 import { mainS } from './sim/kin';
 import { tier } from './rules';
@@ -15,6 +16,10 @@ export function install(g: any) {
     plan(p: any) { g.__plan = p; const read = (g.__read ??= g.ctl.read.bind(g.ctl)); g.ctl.read = p?.raw ? () => ({ steer: 0, gas: true, drift: false, ...p.raw }) : read; },
     obey() { const p = g.__plan, r = g.race, c = r?.cars[g.me]; if (!p || !c || g.mode !== 'race') return; c.auto = !p.raw && c.finish < 0; if (c.auto) { c.level = { none: 1, white: 1, pink: 2, gold: 3 }[p.drift as 'none'] ?? 2; c.brain.lane = Number(p.lane ?? 0) * 1.6; c.brain.plank = !!p.plank; } c.useAt = 1e9; if (p.item && p.item !== 'keep' && c.r.dtor_item && !(g.__t0 > r.now - 45 && g.__t0 <= r.now)) { g.__t0 = r.now; g.throwItem(p.item === 'forward'); } },
     log: [] as string[], words() { const q = (s: string) => [...document.querySelectorAll('#ui ' + s)].filter((e: any) => !e.hidden && getComputedStyle(e).opacity !== '0').map((e) => (e.textContent ?? '').trim()).filter(Boolean); return { hint: q('.hint'), shout: q('.shout'), arrows: q('.way.show'), screen: g.mode === 'race' ? '' : (g.screen?.innerText ?? '').replace(/\n+/g, ' | ').slice(0, 700) }; },
+    /** For each car: is its name on screen, and how many dots of the picture change when that car is taken away? */
+    names(W = 400, only = -1) { const st = g.stage, H = Math.round((W * st.h) / st.w), rt = new WebGLRenderTarget(W, H), shot = () => { const px = new Uint8Array(W * H * 4); st.gl.setRenderTarget(rt); st.gl.clear(); st.gl.render(st.world.scene, st.cam); st.gl.readRenderTargetPixels(rt, 0, 0, W, H, px); st.gl.setRenderTarget(null); return px; }; const was = st.sight.group.visible; st.sight.group.visible = false; const all = shot(); const out = g.race.cars.map((_: unknown, i: number) => { const k = st.karts[i].root, v = k.visible, el = g.hud.tags[i] as HTMLElement; let n = 0; if (v && (only < 0 || only === i)) { k.visible = false; const w = shot(); k.visible = true; for (let j = 0; j < all.length; j += 4) if (Math.abs(all[j] - w[j]) + Math.abs(all[j + 1] - w[j + 1]) + Math.abs(all[j + 2] - w[j + 2]) > (only < 0 ? 12 : 2)) n++; } return { i, name: el.getClientRects().length ? el.textContent : '', dots: n, far: Math.round(k.position.distanceTo(st.cam.position)) }; }); st.sight.group.visible = was; rt.dispose(); return out; },
+    /** Paint without letting the race go on. */
+    still(n = 1) { for (let i = 0; i < n; i++) g.paint(1 / 60, false); },
     /** The small map as painted, beside where the cars really stand in the 3D scene. */
     map(watch?: number) { const m = g.hud.map, r = g.race, c = m.el as HTMLCanvasElement, x = c.getContext('2d')!, q = (u: number, v: number) => [...x.getImageData(Math.round(u * m.px), Math.round(v * m.px), 1, 1).data], me = watch ?? g.me, s0 = mainS(r.cars[me].k), b = c.getBoundingClientRect(), box = (e: Element | null) => { const z = e?.getBoundingClientRect(); return z ? [z.left, z.top, z.right, z.bottom] : null; };
       const f = main.frame(s0 + 30), right = [f.x + f.rx * 10, f.z + f.rz * 10];

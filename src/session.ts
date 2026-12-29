@@ -69,7 +69,7 @@ export class Session {
     if (r.phase === 'race' && this.running) for (const p of r.people) if (p.id !== 'h' && p.seat >= 0 && !p.away && performance.now() - (this.heard.get(p.id) ?? 0) > 2000) { this.away(p, true); this.changed(); }
   }
   /** A friend's car speaks. */
-  car(id: string, a: Float32Array) { const p = this.person(id), r = this.race; if (!p || !r || p.seat < 0 || this.room.phase !== 'race' || !this.running) return; this.heard.set(id, performance.now()); if (p.away) { this.epoch[p.seat]++; this.away(p, false); this.tell(id, { t: 'yours', x: r.handOver(p.seat), e: this.epoch[p.seat], now: r.now }); this.changed(); return; } if (a[1] !== this.epoch[p.seat]) return; r.hear(p.seat, a); }
+  car(id: string, a: Float32Array) { const p = this.person(id), r = this.race; if (!p || !r || p.seat < 0 || this.room.phase !== 'race' || !this.running) return; this.heard.set(id, performance.now()); if (p.away) { this.epoch[p.seat]++; r.cars[p.seat].heard = -1; this.away(p, false); this.tell(id, { t: 'yours', x: r.handOver(p.seat), e: this.epoch[p.seat], now: r.now }); this.changed(); return; } if (a[1] !== this.epoch[p.seat]) return; r.hear(p.seat, a); }
   tick() {
     const r = this.race; if (!r || !this.running) return; r.tick(); if (r.over && this.overT < 0) this.overT = 0; const ev = r.events.splice(0); if (ev.length) this.events(ev); if (this.overT >= 0 && ++this.overT > 165) this.finish();
   }
